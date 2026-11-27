@@ -1,12 +1,12 @@
 # Pintar por números · Paint by numbers
 
 Convierte una foto en una plantilla de **pintar por números a tamaño real** (mm, cm, m o pulgadas), con hasta
-**150 colores**, 10 formas de cuadro y 11 formas de pieza. Exporta **SVG vectorial** para Inkscape, Illustrator,
+**150 colores**, 10 formas de cuadro (o la que dibujes tú sobre la foto) y 11 formas de pieza. Exporta **SVG vectorial** para Inkscape, Illustrator,
 CorelDRAW, Affinity, LightBurn, Cricut o Silhouette.
 **Funciona 100 % en tu navegador y sin conexión: la foto nunca sale de tu equipo.**
 
-*Turns a photo into a **real-size paint-by-numbers template** with up to **150 colours**, 10 frame shapes and 11 piece
-shapes, exported as true-scale **SVG**. **Runs 100% in your browser, offline: your photo never leaves your device.***
+*Turns a photo into a **real-size paint-by-numbers template** with up to **150 colours**, 10 frame shapes (or one you
+draw over the photo) and 11 piece shapes, exported as true-scale **SVG**. **Runs 100% in your browser, offline: your photo never leaves your device.***
 
 - **Usar en línea / Use online:** https://cifras-analisis.github.io/pintar-por-numeros/
 - **Usar sin conexión / Use offline:** descarga [`pintar-por-numeros.html`](pintar-por-numeros.html) y ábrelo con doble clic.
@@ -19,6 +19,7 @@ shapes, exported as true-scale **SVG**. **Runs 100% in your browser, offline: yo
 | **Modos / Modes** | **Automático**: eliges tamaño, forma del cuadro, nº de colores y forma de pieza; el programa analiza la foto (luz, contraste, color, textura, bordes) y ajusta lo demás. **Personalizado**: todas las opciones, cada una con un icono ⓘ que explica qué cambia. El resultado se actualiza al cambiar opciones y se puede comparar con la foto arrastrando una línea. |
 | **Tamaño / Size** | mm, cm, m, in · medidas habituales (20×30 … 100×150 cm, A4–A2, mural 2×3 m) · vertical/horizontal · ajustar a la proporción de la foto |
 | **Cuadro / Frame** | rectángulo, cuadrado, rectángulo redondeado, círculo, elipse, hexágono, octógono, arco, corazón, estrella · recortar o foto completa · zoom y encuadre |
+| **Recortar / Crop** | pestaña «✂ Recortar»: la foto entera con el marco encima; arrástralo para moverlo, tira de las esquinas, rueda del ratón o dos dedos para acercar (hasta 10×) · **forma dibujada a mano** (trazo libre) o **por puntos**: el contorno se convierte en el cuadro, que toma sus proporciones |
 | **Colores / Colours** | 2–150 · paleta automática (k-means RGB/HSL/LAB), predefinida, tus pinturas (lista, `.gpl`, `.csv`, `.json`) o cuentagotas sobre la foto · numerar por superficie, tono o luminosidad |
 | **Piezas / Pieces** | zonas orgánicas (polígonos irregulares), celdas Voronoi, triángulos low-poly, cuadrados, ladrillos, triángulos equiláteros, hexágonos, rombos, octógonos + cuadrados, círculos en cuadrícula o en panal · unir piezas del mismo color · recortar al borde o solo piezas enteras |
 | **Exportar / Export** | SVG plantilla, en color, por capas (Inkscape), de corte/plóter · PNG con ppp · leyenda SVG/PNG · CSV · paleta `.gpl` · JSON |

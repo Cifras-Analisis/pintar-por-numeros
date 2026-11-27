@@ -2,12 +2,14 @@
  * frames.js — outer shape of the artwork (rectangle, circle, ellipse, heart, ...), in millimetres.
  * Original code for this project (MIT License, see LICENSE).
  * Heart curve: the classic parametric heart x = 16 sin^3 t, y = 13 cos t - 5 cos 2t - 2 cos 3t - cos 4t.
+ * 'custom' is an outline the user draws over the photo, stored as points normalised to its bounding box (0..1).
  */
 (function (PPN) {
   'use strict';
   const U = PPN.util;
 
-  const SHAPES = ['rect', 'square', 'roundrect', 'circle', 'ellipse', 'hexagon', 'octagon', 'arch', 'heart', 'star'];
+  const SHAPES = ['rect', 'square', 'roundrect', 'circle', 'ellipse', 'hexagon', 'octagon', 'arch', 'heart', 'star', 'custom'];
+  const MAX_POINTS = 400;
   const CONVEX = { rect: 1, square: 1, roundrect: 1, circle: 1, ellipse: 1, hexagon: 1, octagon: 1, arch: 1 };
   const FORCE_SQUARE = { square: 1, circle: 1 };
 
@@ -17,12 +19,22 @@
     return pts.map((p) => [(p[0] - x0) * sx, (p[1] - y0) * sy]);
   }
 
+  /** Validates a drawn outline: 3..MAX_POINTS points [x, y] with 0 <= x, y <= 1. */
+  function validPoints(p) {
+    if (!Array.isArray(p) || p.length < 3 || p.length > MAX_POINTS) return false;
+    for (const q of p) if (!Array.isArray(q) || q.length !== 2 || !U.isNum(q[0]) || !U.isNum(q[1]) || q[0] < 0 || q[0] > 1 || q[1] < 0 || q[1] > 1) return false;
+    return true;
+  }
+
   /** Dense polygon approximation of the frame (used for clipping, masks and point tests). */
   function polygon(shape, W, H, opt) {
     opt = opt || {};
     const N = 192;
     const pts = [];
     switch (shape) {
+      case 'custom':
+        if (validPoints(opt.points)) return opt.points.map((q) => [q[0] * W, q[1] * H]);
+        return [[0, 0], [W, 0], [W, H], [0, H]];
       case 'circle':
       case 'ellipse':
         for (let i = 0; i < N; i++) { const a = (i / N) * 2 * Math.PI; pts.push([W / 2 + (W / 2) * Math.cos(a), H / 2 + (H / 2) * Math.sin(a)]); }
@@ -101,6 +113,8 @@
     forcesSquare: (s) => !!FORCE_SQUARE[s],
     polygon,
     pathD,
+    validPoints,
+    MAX_POINTS,
     contains: (shape, W, H, opt, x, y) => U.pointInPoly(x, y, polygon(shape, W, H, opt)),
   };
 })(window.PPN = window.PPN || {});

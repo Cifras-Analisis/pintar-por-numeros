@@ -19,7 +19,8 @@
 ## Input hardening / Validación de entradas
 
 - Image files: size limit 50 MB, max 20 000 px per side and 120 megapixels; only image MIME types.
-- Project files (`.json`): size limit, strict whitelist schema (types, ranges, enums); unknown keys are ignored;
+- Project files (`.json`): size limit, strict whitelist schema (types, ranges, enums; a hand-drawn frame outline must be
+  3–400 numeric points between 0 and 1); unknown keys are ignored;
   embedded image accepted only as `data:image/(png|jpeg|webp);base64`. Nothing is evaluated.
 - Palette files (`.gpl`, `.csv`, `.json`, text): size limit, max 150 colours, names sanitised.
 - User text is only inserted with `textContent`. Generated SVG contains only numbers, colours and our own labels,

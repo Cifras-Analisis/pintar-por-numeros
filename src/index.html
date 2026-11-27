@@ -76,6 +76,12 @@
       <p class="muted small" id="sizeInfo"></p>
       <label><span data-i18n="frame.shape">Forma del cuadro</span>
         <select id="frame"></select></label>
+      <div class="row crop-row">
+        <button type="button" id="btnOpenCrop" class="crop-open">
+          <svg class="crop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" /></svg>
+          <span data-i18n="crop.open">Recortar la foto o dibujar tu forma con el ratón</span>
+        </button>
+      </div>
       <div class="grid2">
         <label class="opt-roundrect"><span data-i18n="frame.radius">Radio de esquinas %</span><input type="number" id="radius" min="0" max="100" step="1"></label>
         <label class="opt-star"><span data-i18n="frame.starPoints">Puntas</span><input type="number" id="starPoints" min="3" max="24" step="1"></label>
@@ -86,7 +92,7 @@
           <select id="fit"><option value="cover" data-i18n="frame.cover">Recortar para llenar</option><option value="contain" data-i18n="frame.contain">Foto completa</option></select></label>
         <label><span data-i18n="frame.bg">Fondo</span><input type="color" id="bg"></label>
       </div>
-      <label class="range adv"><span data-i18n="frame.zoom">Zoom</span><input type="range" id="zoom" min="1" max="5" step="0.01"><output for="zoom"></output></label>
+      <label class="range adv"><span data-i18n="frame.zoom">Zoom</span><input type="range" id="zoom" min="1" max="10" step="0.01"><output for="zoom"></output></label>
       <label class="range adv"><span data-i18n="frame.panX">Mover ←→</span><input type="range" id="panX" min="-1" max="1" step="0.01"><output for="panX"></output></label>
       <label class="range adv"><span data-i18n="frame.panY">Mover ↑↓</span><input type="range" id="panY" min="-1" max="1" step="0.01"><output for="panY"></output></label>
     </details>
@@ -211,6 +217,7 @@
   <section class="workspace" id="workspace">
     <div class="tabs" role="tablist">
       <button type="button" role="tab" class="tab" data-tab="result" aria-selected="true" data-i18n="tab.result">Resultado</button>
+      <button type="button" role="tab" class="tab" data-tab="crop" aria-selected="false" data-i18n="tab.crop">✂ Recortar</button>
       <button type="button" role="tab" class="tab" data-tab="original" aria-selected="false" data-i18n="tab.original">Original</button>
       <button type="button" role="tab" class="tab" data-tab="palette" aria-selected="false" data-i18n="tab.palette">Paleta</button>
       <button type="button" role="tab" class="tab" data-tab="export" aria-selected="false" data-i18n="tab.export">Exportar</button>
@@ -244,6 +251,27 @@
         </div>
       </div>
       <div class="stats" id="stats"></div>
+    </div>
+
+    <div class="tabpanel" id="tab-crop" role="tabpanel" hidden>
+      <div class="toolbar crop-tools">
+        <div class="crop-seg" role="group" aria-label="✂">
+          <button type="button" class="small-btn crop-tool" data-tool="move" aria-pressed="true" data-i18n="crop.move">✥ Mover y ajustar</button>
+          <button type="button" class="small-btn crop-tool" data-tool="free" aria-pressed="false" data-i18n="crop.free">✎ Dibujar a mano</button>
+          <button type="button" class="small-btn crop-tool" data-tool="poly" aria-pressed="false" data-i18n="crop.poly">⬠ Por puntos</button>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="small-btn" id="btnPolyUndo" hidden data-i18n="crop.undoPt">↶ Quitar último punto</button>
+        <button type="button" class="small-btn" id="btnPolyClose" hidden data-i18n="crop.close">Cerrar forma</button>
+        <button type="button" class="small-btn" id="btnCropReset" data-i18n="crop.reset">Toda la foto</button>
+        <button type="button" class="small-btn" id="btnCropClear" hidden data-i18n="crop.clear">Quitar forma dibujada</button>
+      </div>
+      <p class="crop-help" id="cropHelp"></p>
+      <div class="viewport crop-view" id="cropView">
+        <div class="empty" id="cropEmpty"><p class="empty-title" data-i18n="crop.empty">Carga una foto para recortarla</p></div>
+        <canvas id="cropCanvas" tabindex="0"></canvas>
+      </div>
+      <p class="muted small" id="cropInfo"></p>
     </div>
 
     <div class="tabpanel" id="tab-original" role="tabpanel" hidden>
@@ -367,6 +395,7 @@
 <script src="js/poster.js"></script>
 <script src="js/project.js"></script>
 <script src="js/autotune.js"></script>
+<script src="js/crop.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

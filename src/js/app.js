@@ -18,7 +18,8 @@
     widthMm: { t: 'num', min: 10, max: 50000, d: 400 }, heightMm: { t: 'num', min: 10, max: 50000, d: 500 },
     frame: { t: 'enum', v: PPN.frames.SHAPES, d: 'rect' },
     radius: { t: 'num', min: 0, max: 100, d: 15 }, starPoints: { t: 'int', min: 3, max: 24, d: 5 }, starInner: { t: 'num', min: 15, max: 90, d: 45 },
-    fit: { t: 'enum', v: ['cover', 'contain'], d: 'cover' }, zoom: { t: 'num', min: 1, max: 5, d: 1 },
+    customShape: { t: 'pts', d: null }, // outline drawn in the crop editor, normalised to its bounding box
+    fit: { t: 'enum', v: ['cover', 'contain'], d: 'cover' }, zoom: { t: 'num', min: 1, max: 10, d: 1 },
     panX: { t: 'num', min: -1, max: 1, d: 0 }, panY: { t: 'num', min: -1, max: 1, d: 0 }, bg: { t: 'color', d: '#ffffff' },
     brightness: { t: 'num', min: -100, max: 100, d: 0 }, contrast: { t: 'num', min: -100, max: 100, d: 0 }, saturation: { t: 'num', min: -100, max: 100, d: 0 },
     soften: { t: 'num', min: 0, max: 8, d: 1 }, detail: { t: 'int', min: 300, max: 2500, d: 1000 },
@@ -42,7 +43,7 @@
   };
   const S = {};
   for (const k of Object.keys(SCHEMA)) S[k] = SCHEMA[k].d;
-  const GEOMETRY_KEYS = new Set(['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften', 'detail',
+  const GEOMETRY_KEYS = new Set(['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'customShape', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften', 'detail',
     'colors', 'paletteMode', 'preset2', 'presetCount', 'matching', 'colorSpace', 'seed', 'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax',
     'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall']);
   const STYLE_KEYS = new Set(['showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast']);
@@ -176,6 +177,8 @@
   async function loadImage(file) {
     try {
       const bmp = await PPN.prep.loadFile(file);
+      // a new photo starts uncropped (a hand-drawn outline is kept and placed over the whole photo)
+      S.zoom = 1; S.panX = 0; S.panY = 0;
       setImage(bmp);
     } catch (e) { msg(errText(e), 'err'); }
   }
@@ -188,11 +191,18 @@
     $('imgInfo').textContent = T('img.loaded', { w: bmp.width, h: bmp.height });
     $('drop').querySelector('.drop-title').textContent = T('img.change');
     drawThumb();
+    // downscaled copy for the crop editor (keeps dragging smooth with large photos)
+    const cs = Math.min(1, 2048 / Math.max(bmp.width, bmp.height));
+    const cc = document.createElement('canvas');
+    cc.width = Math.max(1, Math.round(bmp.width * cs)); cc.height = Math.max(1, Math.round(bmp.height * cs));
+    cc.getContext('2d').drawImage(bmp, 0, 0, cc.width, cc.height);
+    if (cropper) cropper.setImage(cc, bmp.width, bmp.height);
     state.stats = PPN.autotune.analyze(bmp);
     if (S.uiMode === 'auto' && !state.colorsTouched) S.colors = PPN.autotune.suggestColors(state.stats);
     if (S.uiMode === 'auto') applyAuto(); else writeUI();
     renderPalette(); renderStats();
-    selectTab('result');
+    refreshCropUi();
+    selectTab('crop');
     msg(T('msg.photoReady'), 'ok');
     updateOriginal(true);
   }
@@ -240,9 +250,69 @@
     ctx.restore();
   }
   function layout() {
-    return { W: S.widthMm, H: S.heightMm, frame: { shape: S.frame, opt: { radius: S.radius, starPoints: S.starPoints, starInner: S.starInner } }, fit: S.fit, zoom: S.zoom, panX: S.panX, panY: S.panY, bg: S.bg };
+    return { W: S.widthMm, H: S.heightMm, frame: { shape: S.frame, opt: { radius: S.radius, starPoints: S.starPoints, starInner: S.starInner, points: S.customShape } }, fit: S.fit, zoom: S.zoom, panX: S.panX, panY: S.panY, bg: S.bg };
   }
   function adjust() { return { brightness: S.brightness, contrast: S.contrast, saturation: S.saturation, soften: S.soften, detail: S.detail }; }
+
+  // ------------------------------------------------------------------ crop editor (move / resize the frame, draw an outline)
+  let cropper = null;
+  const cropVisible = () => !$('tab-crop').hidden;
+  function sizeText() { return `${I.num(fmtUnit(S.widthMm), 3)} × ${I.num(fmtUnit(S.heightMm), 3)} ${S.unit}`; }
+  function cropInfoText() {
+    if (!state.bmp) return '';
+    const R = PPN.crop.windowRect(state.imgW, state.imgH, layout());
+    return T('crop.info', { w: I.num(Math.round(Math.min(R.w, state.imgW))), h: I.num(Math.round(Math.min(R.h, state.imgH))), size: sizeText() });
+  }
+  function refreshCropUi() {
+    if (!cropper) return;
+    const tool = cropper.tool, n = cropper.drawing;
+    document.querySelectorAll('.crop-tool').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
+    $('cropHelp').textContent = T(tool === 'free' ? 'crop.helpFree' : tool === 'poly' ? 'crop.helpPoly' : 'crop.helpMove');
+    $('btnPolyUndo').hidden = !(tool === 'poly' && n > 0);
+    $('btnPolyClose').hidden = !(tool === 'poly' && n >= 3);
+    $('btnCropClear').hidden = S.frame !== 'custom';
+    $('btnCropReset').hidden = tool !== 'move';
+    const wasHidden = $('cropCanvas').hidden;
+    $('cropEmpty').hidden = !!state.bmp; $('cropCanvas').hidden = !state.bmp;
+    $('cropInfo').textContent = cropInfoText();
+    if (wasHidden && state.bmp && cropVisible()) cropper.redraw();
+  }
+  function initCrop() {
+    cropper = PPN.crop.create($('cropCanvas'), {
+      layout,
+      onMove(v, final) {
+        S.zoom = U.clamp(+v.zoom.toFixed(4), 1, SCHEMA.zoom.max); S.panX = U.clamp(+v.panX.toFixed(4), -1, 1); S.panY = U.clamp(+v.panY.toFixed(4), -1, 1);
+        for (const k of ['zoom', 'panX', 'panY']) $(k).value = String(S[k]);
+        refreshOutputs();
+        $('cropInfo').textContent = cropInfoText();
+        if (final) onSettingChange('zoom');
+      },
+      onShape(res) {
+        // the artwork takes the proportion of the drawn outline and keeps its longer side
+        const long = Math.max(S.widthMm, S.heightMm);
+        S.widthMm = U.clamp(Math.round(res.A >= 1 ? long : long * res.A), SCHEMA.widthMm.min, SCHEMA.widthMm.max);
+        S.heightMm = U.clamp(Math.round(res.A >= 1 ? long / res.A : long), SCHEMA.heightMm.min, SCHEMA.heightMm.max);
+        S.customShape = res.points; S.frame = 'custom'; S.fit = 'cover';
+        S.zoom = U.clamp(res.zoom, 1, SCHEMA.zoom.max); S.panX = res.panX; S.panY = res.panY;
+        fillDynamicSelects(); onSettingChange('frame');
+        msg(T('crop.shapeDone', { size: sizeText() }), 'ok');
+      },
+      onError(k) { msg(T(k), 'err'); },
+      onState: refreshCropUi,
+    });
+    document.querySelectorAll('.crop-tool').forEach((b) => b.addEventListener('click', () => {
+      cropper.setTool(b.dataset.tool);
+      if (b.dataset.tool !== 'move') $('cropCanvas').focus({ preventScroll: true });
+    }));
+    $('btnPolyClose').addEventListener('click', () => cropper.finish());
+    $('btnPolyUndo').addEventListener('click', () => cropper.undoPoint());
+    $('btnCropReset').addEventListener('click', () => { S.zoom = 1; S.panX = 0; S.panY = 0; onSettingChange('zoom'); });
+    $('btnCropClear').addEventListener('click', () => { S.frame = 'rect'; S.customShape = null; fillDynamicSelects(); onSettingChange('frame'); });
+    $('btnOpenCrop').addEventListener('click', () => { selectTab('crop'); if (!state.bmp) msg(T('msg.noImage'), 'err'); });
+    $('thumb').addEventListener('click', () => selectTab('crop'));
+    if (window.ResizeObserver) new ResizeObserver(() => { if (cropVisible()) cropper.redraw(); }).observe($('cropView'));
+    refreshCropUi();
+  }
 
   // ------------------------------------------------------------------ automatic mode
   /** Derives every advanced setting from the photo analysis and the four user choices. */
@@ -278,7 +348,7 @@
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -320,6 +390,7 @@
     document.querySelectorAll('.tabpanel').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
     if (name === 'result') requestAnimationFrame(fitView);
     if (name === 'poster') refreshPoster();
+    if (name === 'crop' && cropper) requestAnimationFrame(() => { cropper.redraw(); refreshCropUi(); });
   }
 
   // ------------------------------------------------------------------ generation
@@ -327,6 +398,7 @@
     live = live === true;
     if (state.busy) { if (live) { state.pendingRegen = true; if (state.token) state.token.cancelled = true; } return; }
     if (!state.bmp) { msg(T('msg.noImage'), 'err'); return; }
+    if (!live && (cropVisible() || !$('tab-original').hidden)) selectTab('result');
     if (S.uiMode === 'auto') applyAuto();
     const prev = state.result;
     setBusy(true); msg(live ? T('msg.updating') : '');
@@ -414,8 +486,9 @@
     applyCompare();
   }
   function drawCompare() {
-    const c = $('cmpCanvas'), comp = state.composed;
+    const c = $('cmpCanvas'), comp = state.composed, r = state.result;
     if (!comp) return;
+    if (r) { drawOriginal(comp, { W: r.W, H: r.H, frame: r.frame }, c); return; } // photo with the outside of the frame dimmed
     c.width = comp.canvas.width; c.height = comp.canvas.height;
     c.getContext('2d').drawImage(comp.canvas, 0, 0);
   }
@@ -701,27 +774,34 @@
     document.querySelectorAll('.info').forEach((i) => i.setAttribute('aria-label', T('info.aria')));
     if (state.bmp) { $('imgInfo').textContent = T('img.loaded', { w: state.imgW, h: state.imgH }); $('drop').querySelector('.drop-title').textContent = T('img.change'); }
     if (state.result) renderAll();
+    refreshCropUi();
   }
 
   // ------------------------------------------------------------------ wiring
   const AUTO_CHOICES = new Set(['widthMm', 'heightMm', 'frame', 'colors', 'shape']);
   function onSettingChange(k) {
+    if (k === 'frame' && S.frame === 'custom' && !PPN.frames.validPoints(S.customShape)) {
+      // nothing drawn yet: open the crop editor with the freehand tool
+      selectTab('crop'); if (cropper) cropper.setTool('free');
+      msg(T(state.bmp ? 'crop.needDraw' : 'msg.noImage'), state.bmp ? '' : 'err');
+    }
     if (k === 'frame' && PPN.frames.forcesSquare(S.frame)) { S.heightMm = S.widthMm; }
     if (k === 'colors') state.colorsTouched = true;
     if (k === 'sort' && state.result) { renumber(); renderAll(); }
     if (S.uiMode === 'auto' && AUTO_CHOICES.has(k)) applyAuto();
     writeUI();
-    if (GEOMETRY_KEYS.has(k)) { if (['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften'].includes(k)) updateOriginal(); markOutdated(); }
+    if (GEOMETRY_KEYS.has(k)) { if (['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'customShape', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften'].includes(k)) updateOriginal(); markOutdated(); }
     if (STYLE_KEYS.has(k) && state.result) queuePreview();
     if (['coverage', 'coats', 'margin'].includes(k) && state.result) { renderPalette(); renderStats(); }
     if (k === 'liveUpdate' && S.liveUpdate && state.outdated) markOutdated();
+    if (cropper) { refreshCropUi(); if (cropVisible()) cropper.redraw(); }
   }
   function init() {
     I.set(U.storeGet('ppn.lang') || 'es');
     I.apply(document);
     $('btnLang').textContent = I.lang === 'en' ? 'ES' : 'EN';
     fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); initViewport(); renderPicker();
-    initTips(); initCompare();
+    initTips(); initCompare(); initCrop();
     setUiMode(U.storeGet('ppn.mode') || 'auto');
     $('modeAuto').addEventListener('click', () => setUiMode('auto'));
     $('modeAdv').addEventListener('click', () => setUiMode('advanced'));

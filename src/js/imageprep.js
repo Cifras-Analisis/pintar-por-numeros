@@ -79,7 +79,7 @@
     const ctx = c.getContext('2d', { willReadFrequently: true });
     ctx.fillStyle = layout.bg || '#ffffff'; ctx.fillRect(0, 0, w, h);
     const base = layout.fit === 'contain' ? Math.min(w / bmp.width, h / bmp.height) : Math.max(w / bmp.width, h / bmp.height);
-    const sc = base * U.clamp(layout.zoom || 1, 0.2, 8);
+    const sc = base * U.clamp(layout.zoom || 1, 0.2, 10);
     const dw = bmp.width * sc, dh = bmp.height * sc;
     const dx = (w - dw) / 2 - (layout.panX || 0) * (dw - w) / 2;
     const dy = (h - dh) / 2 - (layout.panY || 0) * (dh - h) / 2;

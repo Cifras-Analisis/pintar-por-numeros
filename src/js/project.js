@@ -18,6 +18,9 @@
       case 'bool': return typeof v === 'boolean' ? v : undefined;
       case 'enum': return spec.v.includes(v) ? v : undefined;
       case 'color': return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined;
+      case 'pts': // hand-drawn frame outline: null or 3..400 points normalised to 0..1
+        if (v === null) return null;
+        return PPN.frames.validPoints(v) ? v.map((q) => [q[0], q[1]]) : undefined;
       default: return undefined;
     }
   }

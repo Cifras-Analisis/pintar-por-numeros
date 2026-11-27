@@ -51,8 +51,8 @@
   function derive(st, choice) {
     const v = {}, notes = [];
     const long = Math.max(choice.W, choice.H);
-    // framing and palette: neutral defaults
-    Object.assign(v, { fit: 'cover', zoom: 1, panX: 0, panY: 0, bg: '#ffffff', paletteMode: 'auto', colorSpace: 'lab', matching: 'kmeans', sort: 'area', seed: 1 });
+    // palette: neutral defaults (framing / crop stays as the user set it in the crop editor)
+    Object.assign(v, { fit: 'cover', bg: '#ffffff', paletteMode: 'auto', colorSpace: 'lab', matching: 'kmeans', sort: 'area', seed: 1 });
     // tone corrections
     v.contrast = st.std < 35 ? 30 : st.std < 48 ? 18 : st.std > 85 ? -10 : 0;
     v.brightness = st.mean < 80 ? 14 : st.mean < 100 ? 7 : st.mean > 190 ? -10 : 0;
