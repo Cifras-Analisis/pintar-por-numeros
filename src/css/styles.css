@@ -285,6 +285,10 @@ td.num { font-variant-numeric: tabular-nums; }
 .ex-card h3 { margin: 0 0 2px; font-size: 15px; }
 .ex-card button { text-align: left; background: var(--panel); }
 .ex-card label { margin: 0; }
+.ex-card.ex-main { border-color: var(--accent); background: var(--accent-soft); }
+.ex-card.ex-main button { font-weight: 600; }
+.ex-row { display: flex; align-items: center; gap: 6px; }
+.ex-row > button { flex: 1; }
 
 .poster-host { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin: 8px 0 12px; background: var(--panel-2); }
 .poster-preview { width: 100%; max-height: 52vh; display: block; }
@@ -325,4 +329,5 @@ td.num { font-variant-numeric: tabular-nums; }
   .sheet { break-after: page; page-break-after: always; overflow: hidden; position: relative; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .sheet svg { display: block; }
+  .sheet.legend-sheet { page: ppnlegend; }
 }

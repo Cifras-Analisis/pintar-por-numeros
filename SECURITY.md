@@ -12,6 +12,8 @@
   refuses any `fetch`, XHR, WebSocket or beacon, even when the page is opened from GitHub Pages.
 - **Offline.** `pintar-por-numeros.html` is a single file with everything inlined; it works with no connection.
 - **No server-side storage.** Exports and projects are created as local Blobs and downloaded; object URLs are revoked.
+  «Guardar PDF…» uses the browser's own *Save as* dialog (File System Access API, local only) when available;
+  the PDF is written in memory by the app itself, with no library or service.
   No cookies. `localStorage` keeps only the interface language and mode (automatic/custom), and the Privacy panel
   can erase them.
 - **Metadata stripped.** The photo is redrawn on a canvas, so EXIF/GPS metadata never reaches exports or saved projects.

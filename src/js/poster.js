@@ -21,25 +21,62 @@
     return { paperW: pw, paperH: ph, margin: m, overlap: ov, aw, ah, cols, rows, pages };
   }
 
-  /** Small SVG preview: artwork outline + page grid. */
+  // poster preview: the design shows through faintly and the sheets are white but much more transparent, so both the
+  // image and the paper shapes can be told apart (overlap zones look whiter because two sheets cover them)
+  const ART_OPACITY = 0.4, SHEET_OPACITY = 0.18;
+  /** Small SVG preview: artwork outline, an empty <g class="poster-art"> where the app puts the design, page grid. */
   function previewSVG(L, W, H, framePath) {
-    const pad = Math.max(W, H) * 0.02;
+    const pad = Math.max(W, H) * 0.02, big = Math.max(W, H);
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(-pad)} ${n(-pad)} ${n(W + 2 * pad + L.overlap)} ${n(H + 2 * pad + L.overlap)}" class="poster-preview">`;
-    s += `<path d="${framePath}" fill="#f3efe6" stroke="#888" stroke-width="${n(Math.max(W, H) / 400)}"/>`;
+    s += `<path d="${framePath}" fill="#ffffff" stroke="#888" stroke-width="${n(big / 400)}"/>`;
+    s += `<g class="poster-art" opacity="${ART_OPACITY}"></g>`;
     for (const p of L.pages) {
-      s += `<rect x="${n(p.x)}" y="${n(p.y)}" width="${n(p.w)}" height="${n(p.h)}" fill="none" stroke="#c2410c" stroke-width="${n(Math.max(W, H) / 300)}" stroke-dasharray="${n(Math.max(W, H) / 80)}"/>`;
-      s += `<text x="${n(p.x + p.w / 2)}" y="${n(p.y + p.h / 2)}" font-family="Arial, sans-serif" font-size="${n(Math.min(p.w, p.h) / 5)}" text-anchor="middle" fill="#c2410c">${p.r + 1}·${p.c + 1}</text>`;
+      s += `<rect x="${n(p.x)}" y="${n(p.y)}" width="${n(p.w)}" height="${n(p.h)}" fill="#ffffff" fill-opacity="${SHEET_OPACITY}" stroke="#c2410c" stroke-width="${n(big / 300)}" stroke-dasharray="${n(big / 80)}"/>`;
+    }
+    for (const p of L.pages) {
+      s += `<text x="${n(p.x + p.w / 2)}" y="${n(p.y + p.h / 2)}" font-family="Arial, sans-serif" font-weight="bold" font-size="${n(Math.min(p.w, p.h) / 5)}" text-anchor="middle" dominant-baseline="central" fill="#c2410c" stroke="#ffffff" stroke-width="${n(Math.min(p.w, p.h) / 60)}" paint-order="stroke">${p.r + 1}·${p.c + 1}</text>`;
     }
     return s + '</svg>';
   }
 
-  let pageRule = null;
-  /** Sets the single @page rule used for printing (null removes it). CSSOM, allowed by the CSP. */
-  function setPageRule(text) {
+  /**
+   * Prints whole SVG pages at their real size (one sheet per entry): [{ svg, w, h, legend }].
+   * The first page sets the paper size; a legend page uses its own named page size.
+   */
+  function printPages(list) {
+    const area = document.getElementById('printArea');
+    area.replaceChildren();
+    for (const pg of list) {
+      const doc = new DOMParser().parseFromString(pg.svg, 'image/svg+xml');
+      const src = doc.documentElement;
+      if (src.nodeName !== 'svg') throw new Error('svg');
+      const sheet = U.el('div', { class: 'sheet' + (pg.legend ? ' legend-sheet' : '') });
+      sheet.style.width = n(pg.w) + 'mm'; sheet.style.height = n(pg.h) + 'mm';
+      const svg = document.importNode(src, true);
+      svg.setAttribute('width', n(pg.w) + 'mm'); svg.setAttribute('height', n(pg.h) + 'mm');
+      sheet.appendChild(svg);
+      area.appendChild(sheet);
+    }
+    const rules = [`@page { size: ${n(list[0].w)}mm ${n(list[0].h)}mm; margin: 0; }`];
+    const lg = list.find((p) => p.legend);
+    if (lg) rules.push(`@page ppnlegend { size: ${n(lg.w)}mm ${n(lg.h)}mm; margin: 0; }`);
+    setPageRule(rules);
+    document.body.classList.add('printing-poster');
+    const done = () => { document.body.classList.remove('printing-poster'); area.replaceChildren(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 50);
+  }
+
+  let pageRules = [];
+  /** Replaces the @page rule(s) used for printing (a string, an array or null). CSSOM, allowed by the CSP. */
+  function setPageRule(texts) {
     const sheetEl = [...document.styleSheets].find((s) => { try { return s.cssRules && true; } catch (e) { return false; } });
     if (!sheetEl) return;
-    if (pageRule) { const i = [...sheetEl.cssRules].indexOf(pageRule); if (i >= 0) sheetEl.deleteRule(i); pageRule = null; }
-    if (text) { const i = sheetEl.insertRule(text, sheetEl.cssRules.length); pageRule = sheetEl.cssRules[i]; }
+    for (const r of pageRules) { const i = [...sheetEl.cssRules].indexOf(r); if (i >= 0) sheetEl.deleteRule(i); }
+    pageRules = [];
+    for (const t of [].concat(texts || [])) {
+      try { const i = sheetEl.insertRule(t, sheetEl.cssRules.length); pageRules.push(sheetEl.cssRules[i]); } catch (e) { /* named pages unsupported: keep the rest */ }
+    }
   }
   /** Builds the print area and opens the browser print dialog. `artSvg` is a full SVG string (forPreview). */
   function print(artSvg, L, W, H, labels) {
@@ -94,5 +131,5 @@
     setTimeout(() => window.print(), 50);
   }
 
-  PPN.poster = { PAPERS, layout, previewSVG, print, setPageRule };
+  PPN.poster = { PAPERS, layout, previewSVG, print, printPages, setPageRule };
 })(window.PPN = window.PPN || {});

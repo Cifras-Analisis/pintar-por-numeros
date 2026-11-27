@@ -38,6 +38,7 @@
     coverage: { t: 'num', min: 10, max: 1000, d: 100 }, coats: { t: 'int', min: 1, max: 10, d: 2 }, margin: { t: 'num', min: 0, max: 100, d: 10 },
     legendInSvg: { t: 'bool', d: false }, cutColor: { t: 'color', d: '#ff0000' }, pngDpi: { t: 'enum', v: ['72', '100', '150', '200', '300', '600'], d: '150' },
     projImage: { t: 'bool', d: true },
+    pdfContent: { t: 'enum', v: ['template', 'colored'], d: 'template' }, pdfLegend: { t: 'bool', d: true },
     mixMax: { t: 'int', min: 1, max: 4, d: 3 }, mixMinMl: { t: 'num', min: 0.1, max: 1000, d: 1 },
     posterPaper: { t: 'enum', v: Object.keys(PPN.poster.PAPERS), d: 'A4' }, posterOrient: { t: 'enum', v: ['portrait', 'landscape'], d: 'portrait' },
     posterMargin: { t: 'num', min: 0, max: 50, d: 8 }, posterOverlap: { t: 'num', min: 0, max: 50, d: 10 }, posterContent: { t: 'enum', v: ['template', 'colored'], d: 'template' },
@@ -74,7 +75,7 @@
   function setBusy(b) {
     state.busy = b;
     $('btnGenerate').disabled = b; $('btnCancel').disabled = !b; $('progress').hidden = !b;
-    document.querySelectorAll('.exp, #btnPrint, #btnSaveProject').forEach((x) => { x.disabled = b; });
+    document.querySelectorAll('.exp, #btnPrint, #btnSaveProject, #btnSavePdf, #btnPrintReal').forEach((x) => { x.disabled = b; });
   }
 
   // ------------------------------------------------------------------ settings <-> UI
@@ -130,12 +131,17 @@
       $('tileInfo').classList.toggle('err', est > 80000);
     }
     const ps = PPN.render.pngSize(W, H, +S.pngDpi);
+    refreshPdfInfo();
     $('pngInfo').textContent = T('exp.pngInfo', { w: I.num(ps.w), h: I.num(ps.h), dpi: +S.pngDpi }) + (ps.reduced ? ' ' + T('exp.pngReduced', { dpi: ps.dpi }) : '');
     const list = parseCustom(true);
     $('customCount').textContent = T('col.customCount', { n: list ? list.length : 0 });
     refreshPoster();
   }
 
+  function refreshPdfInfo() {
+    const pw = state.result ? state.result.W : S.widthMm, ph = state.result ? state.result.H : S.heightMm;
+    $('pdfInfo').textContent = T('exp.pdfInfo', { size: `${I.num(fmtUnit(pw), 3)} × ${I.num(fmtUnit(ph), 3)} ${S.unit}` }) + (Math.max(pw, ph) > PPN.pdf.MAX_MM ? ' ' + T('exp.pdfBig') : '');
+  }
   function fillSelect(sel, items) {
     const cur = sel.value;
     sel.replaceChildren(...items.map(([v, label]) => U.el('option', { value: v, text: label })));
@@ -350,7 +356,7 @@
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'btnSavePdf', 'btnPrintReal'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -471,7 +477,7 @@
       title: T('app.title'),
     }, extra || {});
   }
-  function renderAll() { renderPreview(); renderPalette(); renderStats(); refreshPoster(); mixesChanged(); }
+  function renderAll() { renderPreview(); renderPalette(); renderStats(); refreshPoster(); refreshPdfInfo(); mixesChanged(); }
   let previewQueued = false;
   function queuePreview() { if (previewQueued) return; previewQueued = true; requestAnimationFrame(() => { previewQueued = false; renderPreview(); }); }
   function renderPreview() {
@@ -728,9 +734,24 @@
     const L = PPN.poster.layout(W, H, { paper: S.posterPaper, orient: S.posterOrient, margin: S.posterMargin, overlap: S.posterOverlap });
     $('posterInfo').textContent = T('pos.info', { n: L.pages.length, c: L.cols, r: L.rows, paper: S.posterPaper, aw: I.num(L.aw, 1), ah: I.num(L.ah, 1) });
     const doc = new DOMParser().parseFromString(PPN.poster.previewSVG(L, W, H, PPN.frames.pathD(fr.shape, W, H, fr.opt)), 'image/svg+xml');
-    $('posterHost').replaceChildren(document.importNode(doc.documentElement, true));
+    const prev = document.importNode(doc.documentElement, true);
+    // the design (what will be printed) shows faintly under the sheets; only built while the tab is open
+    if (state.result && !$('tab-poster').hidden) {
+      const colored = S.posterContent === 'colored';
+      const art = new DOMParser().parseFromString(PPN.render.svg(state.result, styleOpts({
+        layers: { fill: colored, outline: true, labels: S.showNumbers && !colored, frame: S.frameLine, legend: false },
+        forPreview: true, idPrefix: 'pv-poster', lineWidth: colored ? Math.min(S.lineWidth, 0.15) : S.lineWidth,
+      })), 'image/svg+xml').documentElement;
+      if (art && art.nodeName === 'svg') {
+        art.setAttribute('x', '0'); art.setAttribute('y', '0'); art.setAttribute('width', n4(W)); art.setAttribute('height', n4(H));
+        const slot = prev.querySelector('.poster-art');
+        if (slot) slot.appendChild(document.importNode(art, true));
+      }
+    }
+    $('posterHost').replaceChildren(prev);
     return L;
   }
+  const n4 = (v) => String(Math.round(v * 1e4) / 1e4);
   function printPoster() {
     if (!state.result) { msg(T('msg.needResult'), 'err'); return; }
     const L = refreshPoster();
@@ -741,6 +762,51 @@
     }));
     msg(T('msg.printing'));
     PPN.poster.print(svgText, L, state.result.W, state.result.H, { page: T('pos.page'), row: T('pos.row'), col: T('pos.col'), size: `${I.num(fmtUnit(state.result.W), 3)} × ${I.num(fmtUnit(state.result.H), 3)} ${S.unit}` });
+  }
+
+  // ------------------------------------------------------------------ real-size PDF: save as… / print
+  /** SVG pages for the real-size PDF or print: the design at its size, then the legend sheet if chosen. */
+  function realPages(forPrint) {
+    const colored = S.pdfContent === 'colored';
+    const o = variantOpts(colored ? 'colored' : 'template');
+    o.layers.legend = false; o.legendRows = null;
+    if (forPrint) Object.assign(o, { forPreview: true, idPrefix: 'pr' });
+    const r = state.result;
+    const pages = [{ svg: PPN.render.svg(r, o), w: r.W, h: r.H }];
+    if (S.pdfLegend) {
+      const sheet = PPN.render.legendSheet(rowsNow(), { subtitle: legendSub(), footer: T('legend.footer') });
+      pages.push({ svg: sheet.svg, w: sheet.W, h: sheet.H, legend: true });
+    }
+    return pages;
+  }
+  /** "Save as…": the system dialog to choose folder and name (File System Access), else a normal download. */
+  async function savePdf() {
+    if (!state.result) { msg(T('msg.needResult'), 'err'); return; }
+    const file = `${baseName()}_${S.pdfContent}.pdf`;
+    let handle = null;
+    if (typeof window.showSaveFilePicker === 'function') {
+      try {
+        // asked first, while the click still counts as a user action
+        handle = await window.showSaveFilePicker({ suggestedName: file, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
+      } catch (e) {
+        if (e && e.name === 'AbortError') { msg(T('msg.saveCancelled')); return; }
+        handle = null; // not available here (for example inside a frame): download instead
+      }
+    }
+    setBusy(true); progress('render', 0.5); msg(T('msg.pdfBuilding'));
+    try {
+      const blob = await PPN.pdf.fromSvgs(realPages(false).map((p) => p.svg), { title: T('app.title') });
+      if (handle) {
+        const w = await handle.createWritable();
+        await w.write(blob); await w.close();
+        msg(T('msg.savedAs', { name: handle.name }), 'ok');
+      } else { U.download(blob, file); msg(T('msg.exported', { name: file }), 'ok'); }
+    } catch (e) { console.error(e); msg(errText(e), 'err'); } finally { setBusy(false); }
+  }
+  /** Print: the browser's print dialog with the page already at the artwork's real size. */
+  function printReal() {
+    if (!state.result) { msg(T('msg.needResult'), 'err'); return; }
+    try { msg(T('msg.printing')); PPN.poster.printPages(realPages(true)); } catch (e) { console.error(e); msg(errText(e), 'err'); }
   }
 
   // ------------------------------------------------------------------ paint mixing guide
@@ -1099,6 +1165,8 @@
     $('btnSaveProject').addEventListener('click', saveProject);
     $('projectFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadProject(f); });
     $('btnPrint').addEventListener('click', printPoster);
+    $('btnSavePdf').addEventListener('click', savePdf);
+    $('btnPrintReal').addEventListener('click', printReal);
     $('btnUndo').addEventListener('click', undo);
     $('btnPalToCustom').addEventListener('click', () => {
       if (!state.result) return;

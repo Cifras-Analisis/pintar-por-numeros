@@ -220,7 +220,7 @@
       <button type="button" role="tab" class="tab" data-tab="crop" aria-selected="false" data-i18n="tab.crop">✂ Recortar</button>
       <button type="button" role="tab" class="tab" data-tab="original" aria-selected="false" data-i18n="tab.original">Original</button>
       <button type="button" role="tab" class="tab" data-tab="palette" aria-selected="false" data-i18n="tab.palette">Paleta</button>
-      <button type="button" role="tab" class="tab" data-tab="mix" aria-selected="false" data-i18n="tab.mix">🎨 Mezclas</button>
+      <button type="button" role="tab" class="tab" data-tab="mix" aria-selected="false" data-i18n="tab.mix">🎨 Cómo hago las mezclas de pintura</button>
       <button type="button" role="tab" class="tab" data-tab="export" aria-selected="false" data-i18n="tab.export">Exportar</button>
       <button type="button" role="tab" class="tab" data-tab="poster" aria-selected="false" data-i18n="tab.poster">Póster</button>
     </div>
@@ -336,6 +336,14 @@
     <div class="tabpanel" id="tab-export" role="tabpanel" hidden>
       <p class="muted small" data-i18n="exp.help">Los SVG están a tamaño real (1 unidad = 1 mm): ábrelos en Inkscape, Illustrator, CorelDRAW, Affinity, LightBurn, Cricut o Silhouette.</p>
       <div class="export-grid">
+        <div class="ex-card ex-main"><h3 data-i18n="exp.pdfTitle">PDF a tamaño real</h3>
+          <label><span data-i18n="exp.pdfContent">Contenido</span>
+            <select id="pdfContent"><option value="template" data-i18n="exp.pdfTpl">Plantilla (líneas + números)</option><option value="colored" data-i18n="exp.pdfCol">Diseño en color</option></select></label>
+          <label class="check"><input type="checkbox" id="pdfLegend"><span data-i18n="exp.pdfLegend">Leyenda en una segunda página</span></label>
+          <div class="ex-row"><button type="button" id="btnSavePdf" data-i18n="exp.savePdf">💾 Guardar PDF…</button></div>
+          <div class="ex-row"><button type="button" id="btnPrintReal" data-i18n="exp.printReal">🖨 Imprimir…</button></div>
+          <p class="muted small" id="pdfInfo"></p>
+        </div>
         <div class="ex-card"><h3 data-i18n="exp.svgTitle">SVG vectorial</h3>
           <button type="button" class="exp" data-exp="svg-template" data-i18n="exp.template">Plantilla (líneas + números)</button>
           <button type="button" class="exp" data-exp="svg-colored" data-i18n="exp.colored">Vista en color</button>
@@ -358,7 +366,7 @@
           <button type="button" class="exp" data-exp="json" data-i18n="exp.json">Paleta JSON</button>
         </div>
         <div class="ex-card"><h3 data-i18n="exp.mixTitle">Mezclas de pintura</h3>
-          <button type="button" id="btnExpMixView" data-i18n="exp.mixView">🎨 Ver cómo mezclar cada color</button>
+          <button type="button" id="btnExpMixView" data-i18n="exp.mixView">🎨 Cómo hago las mezclas de pintura</button>
           <button type="button" id="btnExpMixPrint" data-i18n="exp.mixPrint">Guía de mezclas para imprimir / PDF</button>
           <button type="button" id="btnExpMixCsv" data-i18n="exp.mixCsv">Recetas de mezcla CSV</button>
           <p class="muted small" data-i18n="exp.mixHelp">Proporciones y ml de cada número con tus pinturas base, para medir con jeringa o vaso medidor.</p>
@@ -419,7 +427,7 @@
     <li data-i18n="help.3">Elige cuántos colores (hasta 150) y de dónde salen: automáticos, una paleta predefinida, tus pinturas o los que elijas en la foto.</li>
     <li data-i18n="help.4">Elige la forma de las piezas: zonas orgánicas, celdas de Voronoi, triángulos, cuadrados, hexágonos, círculos…</li>
     <li data-i18n="help.5">Pulsa «Generar», revisa la paleta y exporta SVG, PNG, leyenda o el póster por hojas.</li>
-    <li data-i18n="help.6">En «🎨 Mezclas» verás cómo preparar cada número con tus pinturas: partes, ml y con qué medirlos.</li>
+    <li data-i18n="help.6">En «🎨 Cómo hago las mezclas de pintura» verás cómo preparar cada número con tus pinturas: partes, ml y con qué medirlos.</li>
   </ol>
   <h3 data-i18n="help.cmpTitle">Qué ofrecen otras aplicaciones parecidas</h3>
   <div class="table-wrap"><table class="cmp" id="cmpTable"></table></div>
@@ -440,6 +448,7 @@
 <script src="js/autotune.js"></script>
 <script src="js/crop.js"></script>
 <script src="js/mixing.js"></script>
+<script src="js/pdf.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
