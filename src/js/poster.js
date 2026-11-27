@@ -33,7 +33,14 @@
     return s + '</svg>';
   }
 
-  let pageRuleIndex = -1;
+  let pageRule = null;
+  /** Sets the single @page rule used for printing (null removes it). CSSOM, allowed by the CSP. */
+  function setPageRule(text) {
+    const sheetEl = [...document.styleSheets].find((s) => { try { return s.cssRules && true; } catch (e) { return false; } });
+    if (!sheetEl) return;
+    if (pageRule) { const i = [...sheetEl.cssRules].indexOf(pageRule); if (i >= 0) sheetEl.deleteRule(i); pageRule = null; }
+    if (text) { const i = sheetEl.insertRule(text, sheetEl.cssRules.length); pageRule = sheetEl.cssRules[i]; }
+  }
   /** Builds the print area and opens the browser print dialog. `artSvg` is a full SVG string (forPreview). */
   function print(artSvg, L, W, H, labels) {
     const area = document.getElementById('printArea');
@@ -80,16 +87,12 @@
       area.appendChild(sheet);
     });
     // page size rule via CSSOM (allowed by the CSP; no inline styles)
-    const sheetEl = [...document.styleSheets].find((s) => { try { return s.cssRules && true; } catch (e) { return false; } });
-    if (sheetEl) {
-      if (pageRuleIndex >= 0) { try { sheetEl.deleteRule(pageRuleIndex); } catch (e) { /* ignore */ } }
-      pageRuleIndex = sheetEl.insertRule(`@page { size: ${n(L.paperW)}mm ${n(L.paperH)}mm; margin: 0; }`, sheetEl.cssRules.length);
-    }
+    setPageRule(`@page { size: ${n(L.paperW)}mm ${n(L.paperH)}mm; margin: 0; }`);
     document.body.classList.add('printing-poster');
     const done = () => { document.body.classList.remove('printing-poster'); area.replaceChildren(); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     setTimeout(() => window.print(), 50);
   }
 
-  PPN.poster = { PAPERS, layout, previewSVG, print };
+  PPN.poster = { PAPERS, layout, previewSVG, print, setPageRule };
 })(window.PPN = window.PPN || {});

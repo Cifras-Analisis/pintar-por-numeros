@@ -38,6 +38,7 @@
     coverage: { t: 'num', min: 10, max: 1000, d: 100 }, coats: { t: 'int', min: 1, max: 10, d: 2 }, margin: { t: 'num', min: 0, max: 100, d: 10 },
     legendInSvg: { t: 'bool', d: false }, cutColor: { t: 'color', d: '#ff0000' }, pngDpi: { t: 'enum', v: ['72', '100', '150', '200', '300', '600'], d: '150' },
     projImage: { t: 'bool', d: true },
+    mixMax: { t: 'int', min: 1, max: 4, d: 3 }, mixMinMl: { t: 'num', min: 0.1, max: 1000, d: 1 },
     posterPaper: { t: 'enum', v: Object.keys(PPN.poster.PAPERS), d: 'A4' }, posterOrient: { t: 'enum', v: ['portrait', 'landscape'], d: 'portrait' },
     posterMargin: { t: 'num', min: 0, max: 50, d: 8 }, posterOverlap: { t: 'num', min: 0, max: 50, d: 10 }, posterContent: { t: 'enum', v: ['template', 'colored'], d: 'template' },
   };
@@ -56,6 +57,7 @@
     result: null, numbering: null, busy: false, token: null, history: [], picker: [], outdated: false,
     view: { k: 1, x: 0, y: 0, base: 1 }, customList: [],
     stats: null, colorsTouched: false, autoNotes: null,
+    mixPaints: PPN.mixing.defaultPaints('basic'), mixCache: new Map(), mixDirty: true, mixRes: null, mixJob: null,
   };
 
   // ------------------------------------------------------------------ messages & progress
@@ -348,7 +350,7 @@
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -391,6 +393,7 @@
     if (name === 'result') requestAnimationFrame(fitView);
     if (name === 'poster') refreshPoster();
     if (name === 'crop' && cropper) requestAnimationFrame(() => { cropper.redraw(); refreshCropUi(); });
+    if (name === 'mix') { if (state.mixDirty || !state.mixRes) computeMixes(); else renderMixes(); }
   }
 
   // ------------------------------------------------------------------ generation
@@ -468,7 +471,7 @@
       title: T('app.title'),
     }, extra || {});
   }
-  function renderAll() { renderPreview(); renderPalette(); renderStats(); refreshPoster(); }
+  function renderAll() { renderPreview(); renderPalette(); renderStats(); refreshPoster(); mixesChanged(); }
   let previewQueued = false;
   function queuePreview() { if (previewQueued) return; previewQueued = true; requestAnimationFrame(() => { previewQueued = false; renderPreview(); }); }
   function renderPreview() {
@@ -564,7 +567,7 @@
         hexCell.textContent = color.value; rgbCell.textContent = rgb.join(', ');
         queuePreview();
       });
-      color.addEventListener('change', () => { if (before) { state.history.push({ type: 'color', model: r, idx: row.idx, prev: before }); before = r.colors[row.idx].slice(); $('btnUndo').disabled = false; } });
+      color.addEventListener('change', () => { if (before) { state.history.push({ type: 'color', model: r, idx: row.idx, prev: before }); before = r.colors[row.idx].slice(); $('btnUndo').disabled = false; } mixesChanged(); });
       const sel = U.el('select', { 'aria-label': T('pal.merge') });
       sel.append(U.el('option', { value: '', text: '—' }));
       for (const o of rows) if (o.idx !== row.idx) sel.append(U.el('option', { value: String(o.idx), text: String(o.number) }));
@@ -698,7 +701,7 @@
     let img = null;
     if (S.projImage && state.bmp) img = PPN.prep.imageToDataUrl(state.bmp, 4096);
     const custom = parseCustom(true) || [];
-    const text = PPN.project.serialize(S, SCHEMA, custom.concat(state.picker.map((hex) => ({ hex, name: 'picker' }))), img);
+    const text = PPN.project.serialize(S, SCHEMA, custom.concat(state.picker.map((hex) => ({ hex, name: 'picker' }))), img, state.mixPaints);
     U.download(new Blob([text], { type: 'application/json' }), 'pintar-por-numeros_proyecto.json');
     msg(T('msg.saved'), 'ok');
   }
@@ -711,6 +714,7 @@
       const custom = p.customPalette.filter((c) => c.name !== 'picker');
       state.picker = p.customPalette.filter((c) => c.name === 'picker').map((c) => c.hex);
       $('customPalette').value = custom.map((c) => (c.name ? `${c.hex} ${c.name}` : c.hex)).join('\n');
+      if (p.mixPaints) { state.mixPaints = p.mixPaints; renderMixBases(); mixesChanged(true); }
       renderPicker(); fillDynamicSelects(); writeUI(); setUiMode(S.uiMode);
       if (p.image) setImage(await PPN.prep.loadDataUrl(p.image)); else updateOriginal();
       msg(p.rejected.length ? T('msg.loadedSkipped', { k: p.rejected.join(', ') }) : T('msg.loaded'), 'ok');
@@ -739,6 +743,211 @@
     PPN.poster.print(svgText, L, state.result.W, state.result.H, { page: T('pos.page'), row: T('pos.row'), col: T('pos.col'), size: `${I.num(fmtUnit(state.result.W), 3)} × ${I.num(fmtUnit(state.result.H), 3)} ${S.unit}` });
   }
 
+  // ------------------------------------------------------------------ paint mixing guide
+  const MIX = PPN.mixing;
+  const paintName = (p) => p.name || T('paint.' + p.id);
+  /** ml with the precision of the measuring tool (step); litres from 1000 ml */
+  function fmtMl(v, step) {
+    if (v >= 1000) return I.num(v / 1000, 2) + ' L';
+    return I.num(v, step < 0.1 ? 2 : step < 1 ? 1 : 0) + ' ml';
+  }
+  const fmtVol = (v) => (v >= 1000 ? I.num(v / 1000, 2) + ' L' : I.num(v, v < 1 ? 2 : v < 10 ? 1 : 0) + ' ml');
+  function swatch(hex, small) { const s = U.el('span', { class: 'sw' + (small ? ' sm' : ''), title: hex }); s.style.background = hex; return s; }
+
+  let mixTimer = 0;
+  /** Something that affects the recipes changed. resetCache: the base paints changed. */
+  function mixesChanged(resetCache) {
+    if (resetCache) state.mixCache.clear();
+    state.mixDirty = true;
+    state.mixJob = null; // stops a running computation
+    clearTimeout(mixTimer);
+    if (!$('tab-mix').hidden) mixTimer = setTimeout(computeMixes, 150);
+  }
+  /** Works out every recipe (cached per colour), yielding to the page so large palettes stay responsive. */
+  async function computeMixes() {
+    clearTimeout(mixTimer);
+    const job = state.mixJob = {};
+    state.mixDirty = false;
+    if (!state.result) { state.mixRes = null; renderMixes(); return true; }
+    const on = state.mixPaints.filter((p) => p.on);
+    const bases = MIX.prepare(on);
+    const rows = rowsNow(), out = [];
+    let t = performance.now();
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i], key = row.hex + '|' + S.mixMax;
+      let rec = null;
+      if (on.length) {
+        rec = state.mixCache.get(key);
+        if (!rec) { rec = MIX.solve(row.rgb, bases, S.mixMax); state.mixCache.set(key, rec); }
+      }
+      out.push({ row, rec, plan: rec ? MIX.measure(rec, row.ml, S.mixMinMl) : null });
+      if (performance.now() - t > 40) {
+        $('mixProgress').hidden = false; $('mixProgress').textContent = T('mix.working', { i: i + 1, n: rows.length });
+        await U.delay(0);
+        if (job !== state.mixJob) return false;
+        t = performance.now();
+      }
+    }
+    $('mixProgress').hidden = true;
+    state.mixRes = { out, paints: on };
+    renderMixes();
+    return true;
+  }
+  function partsText(rec, paints) {
+    return rec.idx.map((b, i) => `${rec.parts[i]} ${T(rec.parts[i] === 1 ? 'mix.part' : 'mix.parts')} ${paintName(paints[b])}`).join(' + ');
+  }
+  function mixCard(x, paints) {
+    const { row, rec, plan } = x;
+    const q = MIX.quality(rec.dE);
+    const head = U.el('div', { class: 'mix-head' },
+      U.el('span', { class: 'mix-no', text: String(row.number) }), swatch(row.hex), U.el('span', { class: 'mix-arrow', text: '→' }), swatch(rec.mix),
+      U.el('span', { class: 'mix-q q' + q, title: 'CIEDE2000', text: T('mix.q' + q) + ' · ΔE ' + I.num(rec.dE, 1) }));
+    const recipe = rec.idx.length === 1 ? T('mix.single', { name: paintName(paints[rec.idx[0]]) }) : partsText(rec, paints);
+    const steps = U.el('ol', { class: 'mix-steps' }, ...plan.items.map((it) => U.el('li', null, swatch(paints[it.base].hex, true), ' ',
+      U.el('b', { text: fmtMl(it.ml, it.step) }), ' ' + paintName(paints[it.base]) + ' ', U.el('span', { class: 'tool', text: '· ' + T('tool.' + it.tool) }))));
+    const extra = plan.batchMl > row.ml * 1.25 + 0.05 ? ' ' + T('mix.extra') : '';
+    const card = U.el('article', { class: 'mix-card' }, head, U.el('p', { class: 'mix-recipe', text: recipe }), steps,
+      U.el('p', { class: 'mix-foot', text: T('mix.foot', { need: fmtVol(row.ml), prep: fmtVol(plan.batchMl), part: fmtVol(plan.partMl) }) + extra }));
+    if (q === 3) card.append(U.el('p', { class: 'mix-warn', text: T('mix.q3hint') }));
+    return card;
+  }
+  function renderMixCount() {
+    const on = state.mixPaints.filter((p) => p.on).length;
+    $('mixBasesCount').textContent = T('mix.basesCount', { n: on, t: state.mixPaints.length });
+  }
+  function renderMixes() {
+    const has = !!state.result;
+    $('mixEmpty').hidden = has; $('mixMain').hidden = !has;
+    renderMixCount();
+    const res = state.mixRes;
+    if (!has || !res) { $('mixList').replaceChildren(); $('mixSummary').textContent = ''; return; }
+    if (!res.paints.length) { $('mixSummary').textContent = T('mix.noBases'); $('mixList').replaceChildren(); return; }
+    const need = res.out.reduce((a, x) => a + x.row.ml, 0), prep = res.out.reduce((a, x) => a + x.plan.batchMl, 0);
+    $('mixSummary').textContent = T('mix.summary', { n: res.out.length, need: fmtVol(need), prep: fmtVol(prep), cov: S.coverage, coats: S.coats, m: S.margin });
+    $('mixList').replaceChildren(...res.out.map((x) => mixCard(x, res.paints)));
+  }
+  function renderMixBases() {
+    $('mixBaseList').replaceChildren(...state.mixPaints.map((p, i) => {
+      const cb = U.el('input', { type: 'checkbox', 'aria-label': paintName(p) }); cb.checked = p.on;
+      cb.addEventListener('change', () => { p.on = cb.checked; renderMixCount(); mixesChanged(true); });
+      const col = U.el('input', { type: 'color', value: p.hex, 'aria-label': paintName(p) });
+      col.addEventListener('change', () => { if (U.parseHex(col.value)) { p.hex = col.value.toLowerCase(); mixesChanged(true); } });
+      const row = U.el('div', { class: 'mix-base' }, cb, col);
+      if (p.id) row.append(U.el('span', { text: paintName(p) }), U.el('span', { class: 'pig', text: MIX.pigmentOf(p.id) }));
+      else {
+        const name = U.el('input', { type: 'text', value: p.name, maxlength: '40', 'aria-label': T('mix.nameAria') });
+        name.addEventListener('change', () => {
+          p.name = name.value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) || T('mix.newPaint');
+          name.value = p.name;
+          if (!$('tab-mix').hidden) renderMixes();
+        });
+        const del = U.el('button', { type: 'button', class: 'del small-btn', 'aria-label': T('mix.remove'), title: T('mix.remove'), text: '×' });
+        del.addEventListener('click', () => { state.mixPaints.splice(i, 1); renderMixBases(); mixesChanged(true); });
+        row.append(name, del);
+      }
+      return row;
+    }));
+    renderMixCount();
+  }
+  const GUIDE = [
+    ['mixg.readT', 'p', ['mixg.read1', 'mixg.read2']],
+    ['mixg.toolsT', 'tools'],
+    ['mixg.matT', 'ul', ['mixg.mat1', 'mixg.mat2', 'mixg.mat3', 'mixg.mat4']],
+    ['mixg.syrT', 'ol', ['mixg.syr1', 'mixg.syr2', 'mixg.syr3', 'mixg.syr4', 'mixg.syr5', 'mixg.syr6']],
+    ['mixg.bigT', 'ol', ['mixg.big1', 'mixg.big2', 'mixg.big3', 'mixg.big4']],
+    ['mixg.testT', 'ul', ['mixg.test1', 'mixg.test2', 'mixg.test3', 'mixg.test4']],
+    ['mixg.keepT', 'ul', ['mixg.keep1', 'mixg.keep2']],
+    ['mixg.safeT', 'ul', ['mixg.safe1']],
+  ];
+  /** Method guide (also used in the printed guide). */
+  function renderMixGuide(el, append) {
+    const nodes = [];
+    for (const [title, kind, items] of GUIDE) {
+      nodes.push(U.el('h4', { text: T(title) }));
+      if (kind === 'tools') {
+        const vol = (v) => (v >= 1000 ? v / 1000 + ' L' : v + ' ml');
+        const rows = MIX.TOOLS.map((t, i) => {
+          const lo = i ? MIX.TOOLS[i - 1].max : 0;
+          const range = i === 0 ? T('mixg.upTo', { v: vol(t.max) }) : isFinite(t.max) ? `${vol(lo)} – ${vol(t.max)}` : T('mixg.over', { v: vol(lo) });
+          return U.el('tr', null, U.el('td', { text: T('tool.' + t.id) }), U.el('td', { text: range }), U.el('td', { class: 'num', text: fmtMl(t.step, t.step) }));
+        });
+        nodes.push(U.el('div', { class: 'table-wrap tool-wrap' }, U.el('table', { class: 'tool-table' },
+          U.el('thead', null, U.el('tr', null, U.el('th', { text: T('mixg.colTool') }), U.el('th', { text: T('mixg.colRange') }), U.el('th', { text: T('mixg.colStep') }))),
+          U.el('tbody', null, ...rows))));
+        continue;
+      }
+      if (kind === 'p') { for (const k of items) nodes.push(U.el('p', { text: T(k) })); continue; }
+      nodes.push(U.el(kind, null, ...items.map((k) => U.el('li', { text: T(k) }))));
+    }
+    if (append) el.append(...nodes); else el.replaceChildren(...nodes);
+  }
+  /** Makes sure the recipes are up to date (for printing / CSV from any tab). */
+  async function readyMixes() {
+    if (!state.result) { msg(T('msg.needResult'), 'err'); return false; }
+    for (let i = 0; i < 20 && (state.mixDirty || !state.mixRes); i++) { if (!(await computeMixes())) await U.delay(30); }
+    if (!state.mixRes || !state.mixRes.paints.length) { msg(T('mix.noBases'), 'err'); return false; }
+    return true;
+  }
+  async function printMixGuide() {
+    if (!(await readyMixes())) return;
+    const res = state.mixRes, r = state.result;
+    const need = res.out.reduce((a, x) => a + x.row.ml, 0), prep = res.out.reduce((a, x) => a + x.plan.batchMl, 0);
+    const area = $('printArea');
+    area.replaceChildren();
+    const guide = U.el('div', { class: 'mix-guide' }, U.el('h2', { text: T('mixg.title') }));
+    renderMixGuide(guide, true);
+    area.append(U.el('div', { class: 'mix-print' },
+      U.el('h1', { text: T('mixp.title') }),
+      U.el('p', { text: T('mixp.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, n: res.out.length }) }),
+      U.el('p', { text: T('mix.summary', { n: res.out.length, need: fmtVol(need), prep: fmtVol(prep), cov: S.coverage, coats: S.coats, m: S.margin }) }),
+      U.el('p', { class: 'small', text: T('mix.disclaimer') }),
+      U.el('h3', { text: T('mix.bases') }),
+      U.el('div', { class: 'print-bases' }, ...res.paints.map((p) => U.el('span', null, swatch(p.hex, true), ' ' + paintName(p)))),
+      U.el('div', { class: 'mix-list' }, ...res.out.map((x) => mixCard(x, res.paints))),
+      guide));
+    PPN.poster.setPageRule('@page { margin: 12mm; }');
+    document.body.classList.add('printing-mix');
+    const done = () => { document.body.classList.remove('printing-mix'); area.replaceChildren(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    msg(T('msg.printing'));
+    setTimeout(() => window.print(), 50);
+  }
+  async function exportMixCsv() {
+    if (!(await readyMixes())) return;
+    const res = state.mixRes;
+    const head = T('mixcsv.header').split(',');
+    for (let i = 1; i <= 4; i++) head.push(`${T('mixcsv.paint')} ${i}`, `ml ${i}`, `${T('mixcsv.tool')} ${i}`);
+    const lines = [head.map(U.csvCell).join(',')];
+    for (const { row, rec, plan } of res.out) {
+      const cells = [row.number, row.hex, rec.mix, rec.dE.toFixed(1), T('mix.q' + MIX.quality(rec.dE)), partsText(rec, res.paints), row.ml.toFixed(2), plan.batchMl.toFixed(2), plan.partMl.toFixed(3)];
+      for (const it of plan.items) cells.push(paintName(res.paints[it.base]), it.ml.toFixed(2), T('tool.' + it.tool));
+      lines.push(cells.map(U.csvCell).join(','));
+    }
+    const file = `${baseName()}_${T('mixcsv.file')}.csv`;
+    U.download(new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), file);
+    msg(T('msg.exported', { name: file }), 'ok');
+  }
+  function initMix() {
+    renderMixBases(); renderMixGuide($('mixGuide'));
+    document.querySelectorAll('[data-mixpreset]').forEach((b) => b.addEventListener('click', () => {
+      const own = state.mixPaints.filter((p) => !p.id);
+      state.mixPaints = MIX.defaultPaints(b.dataset.mixpreset).concat(own);
+      renderMixBases(); mixesChanged(true);
+    }));
+    $('btnMixAdd').addEventListener('click', () => {
+      if (state.mixPaints.length >= MIX.MAX_PAINTS) { msg(T('mix.tooMany', { n: MIX.MAX_PAINTS }), 'err'); return; }
+      state.mixPaints.push({ id: null, name: `${T('mix.newPaint')} ${state.mixPaints.filter((p) => !p.id).length + 1}`, hex: '#808080', on: true });
+      $('mixBasesBox').open = true; renderMixBases(); mixesChanged(true);
+      const inputs = $('mixBaseList').querySelectorAll('input[type="text"]');
+      if (inputs.length) inputs[inputs.length - 1].focus();
+    });
+    $('btnMixPrint').addEventListener('click', printMixGuide);
+    $('btnMixCsv').addEventListener('click', exportMixCsv);
+    $('btnExpMixView').addEventListener('click', () => { if (!state.result) { msg(T('msg.needResult'), 'err'); return; } selectTab('mix'); });
+    $('btnExpMixPrint').addEventListener('click', printMixGuide);
+    $('btnExpMixCsv').addEventListener('click', exportMixCsv);
+  }
+
   // ------------------------------------------------------------------ dialogs (credits / help)
   const CREDITS = [
     ['Paint by numbers generator — drake7707 / drakarah', 'MIT', 'https://github.com/drakarah/paintbynumbersgenerator', 'cred.pbn'],
@@ -750,6 +959,7 @@
     ['RGB ↔ HSL — Stack Overflow answer 9493060', 'CC BY-SA', 'https://stackoverflow.com/a/9493060', 'cred.hsl'],
     ['A More Efficient Flood Fill — Adam Milazzo', '—', 'http://www.adammil.net/blog/v126_A_More_Efficient_Flood_Fill.html', 'cred.fill'],
     ['PBNify — Daniel Munro', 'MIT', 'https://github.com/daniel-munro/pbnify', 'cred.pbnify'],
+    ['Kubelka–Munk (1931) · CIEDE2000 — Sharma, Wu & Dalal (2005)', '—', 'https://doi.org/10.1002/col.20070', 'cred.mix'],
   ];
   function renderCredits() {
     $('creditsList').replaceChildren(
@@ -775,6 +985,7 @@
     if (state.bmp) { $('imgInfo').textContent = T('img.loaded', { w: state.imgW, h: state.imgH }); $('drop').querySelector('.drop-title').textContent = T('img.change'); }
     if (state.result) renderAll();
     refreshCropUi();
+    renderMixBases(); renderMixGuide($('mixGuide')); if (!$('tab-mix').hidden) renderMixes();
   }
 
   // ------------------------------------------------------------------ wiring
@@ -793,6 +1004,7 @@
     if (GEOMETRY_KEYS.has(k)) { if (['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'customShape', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften'].includes(k)) updateOriginal(); markOutdated(); }
     if (STYLE_KEYS.has(k) && state.result) queuePreview();
     if (['coverage', 'coats', 'margin'].includes(k) && state.result) { renderPalette(); renderStats(); }
+    if (['coverage', 'coats', 'margin', 'mixMax', 'mixMinMl'].includes(k)) mixesChanged();
     if (k === 'liveUpdate' && S.liveUpdate && state.outdated) markOutdated();
     if (cropper) { refreshCropUi(); if (cropVisible()) cropper.redraw(); }
   }
@@ -801,7 +1013,7 @@
     I.apply(document);
     $('btnLang').textContent = I.lang === 'en' ? 'ES' : 'EN';
     fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); initViewport(); renderPicker();
-    initTips(); initCompare(); initCrop();
+    initTips(); initCompare(); initCrop(); initMix();
     setUiMode(U.storeGet('ppn.mode') || 'auto');
     $('modeAuto').addEventListener('click', () => setUiMode('auto'));
     $('modeAdv').addEventListener('click', () => setUiMode('advanced'));

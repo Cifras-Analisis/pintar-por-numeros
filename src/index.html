@@ -220,6 +220,7 @@
       <button type="button" role="tab" class="tab" data-tab="crop" aria-selected="false" data-i18n="tab.crop">✂ Recortar</button>
       <button type="button" role="tab" class="tab" data-tab="original" aria-selected="false" data-i18n="tab.original">Original</button>
       <button type="button" role="tab" class="tab" data-tab="palette" aria-selected="false" data-i18n="tab.palette">Paleta</button>
+      <button type="button" role="tab" class="tab" data-tab="mix" aria-selected="false" data-i18n="tab.mix">🎨 Mezclas</button>
       <button type="button" role="tab" class="tab" data-tab="export" aria-selected="false" data-i18n="tab.export">Exportar</button>
       <button type="button" role="tab" class="tab" data-tab="poster" aria-selected="false" data-i18n="tab.poster">Póster</button>
     </div>
@@ -297,6 +298,41 @@
       </div>
     </div>
 
+    <div class="tabpanel" id="tab-mix" role="tabpanel" hidden>
+      <p class="mix-intro" data-i18n="mix.intro">Cómo preparar cada número con tus pinturas: proporciones en partes y cantidades en ml para la superficie de tu diseño.</p>
+      <div class="mix-empty" id="mixEmpty"><p class="empty-title" data-i18n="mix.needResult">Genera el diseño para ver las mezclas</p></div>
+      <div id="mixMain" hidden>
+        <div class="mix-controls">
+          <label><span data-i18n="mix.max">Pinturas por mezcla (máx.)</span>
+            <select id="mixMax"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+          <label><span data-i18n="mix.minMl">Preparar al menos (ml por color)</span><input type="number" id="mixMinMl" min="0.1" max="1000" step="0.5"></label>
+          <div class="mix-actions">
+            <button type="button" class="small-btn" id="btnMixPrint" data-i18n="mix.print">🖨 Imprimir guía / PDF</button>
+            <button type="button" class="small-btn" id="btnMixCsv" data-i18n="mix.csv">Recetas CSV</button>
+          </div>
+        </div>
+        <details class="mix-bases" id="mixBasesBox">
+          <summary><b data-i18n="mix.bases">Mis pinturas base</b> <span class="muted small" id="mixBasesCount"></span></summary>
+          <p class="muted small" data-i18n="mix.basesHelp">Marca las pinturas que tienes. Si tu pintura tiene otro tono, pinta una muestra y cambia aquí su color para que las recetas se ajusten.</p>
+          <div class="row">
+            <button type="button" class="small-btn" data-mixpreset="basic" data-i18n="mix.presetBasic">Juego básico</button>
+            <button type="button" class="small-btn" data-mixpreset="primary" data-i18n="mix.presetPrimary">Solo primarios + blanco y negro</button>
+            <button type="button" class="small-btn" data-mixpreset="all" data-i18n="mix.presetAll">Todas</button>
+            <button type="button" class="small-btn" id="btnMixAdd" data-i18n="mix.add">+ Añadir pintura</button>
+          </div>
+          <div class="mix-base-list" id="mixBaseList"></div>
+        </details>
+        <p class="mix-summary" id="mixSummary"></p>
+        <p class="muted small" data-i18n="mix.disclaimer">Las proporciones son una estimación calculada con un modelo de mezcla de pigmentos (Kubelka-Munk): cada marca de pintura es distinta, así que prueba siempre en un papel antes de preparar todo.</p>
+        <p class="muted small" id="mixProgress" hidden></p>
+        <div class="mix-list" id="mixList"></div>
+        <details class="mix-guide" id="mixGuideBox" open>
+          <summary><b data-i18n="mixg.title">Cómo medir y mezclar</b></summary>
+          <div id="mixGuide"></div>
+        </details>
+      </div>
+    </div>
+
     <div class="tabpanel" id="tab-export" role="tabpanel" hidden>
       <p class="muted small" data-i18n="exp.help">Los SVG están a tamaño real (1 unidad = 1 mm): ábrelos en Inkscape, Illustrator, CorelDRAW, Affinity, LightBurn, Cricut o Silhouette.</p>
       <div class="export-grid">
@@ -320,6 +356,12 @@
           <button type="button" class="exp" data-exp="csv" data-i18n="exp.csv">Tabla CSV (Excel)</button>
           <button type="button" class="exp" data-exp="gpl" data-i18n="exp.gpl">Paleta GIMP/Inkscape (.gpl)</button>
           <button type="button" class="exp" data-exp="json" data-i18n="exp.json">Paleta JSON</button>
+        </div>
+        <div class="ex-card"><h3 data-i18n="exp.mixTitle">Mezclas de pintura</h3>
+          <button type="button" id="btnExpMixView" data-i18n="exp.mixView">🎨 Ver cómo mezclar cada color</button>
+          <button type="button" id="btnExpMixPrint" data-i18n="exp.mixPrint">Guía de mezclas para imprimir / PDF</button>
+          <button type="button" id="btnExpMixCsv" data-i18n="exp.mixCsv">Recetas de mezcla CSV</button>
+          <p class="muted small" data-i18n="exp.mixHelp">Proporciones y ml de cada número con tus pinturas base, para medir con jeringa o vaso medidor.</p>
         </div>
         <div class="ex-card"><h3 data-i18n="exp.projTitle">Proyecto</h3>
           <label class="check"><input type="checkbox" id="projImage"><span data-i18n="exp.projImage">Incluir la foto (sin metadatos)</span></label>
@@ -377,6 +419,7 @@
     <li data-i18n="help.3">Elige cuántos colores (hasta 150) y de dónde salen: automáticos, una paleta predefinida, tus pinturas o los que elijas en la foto.</li>
     <li data-i18n="help.4">Elige la forma de las piezas: zonas orgánicas, celdas de Voronoi, triángulos, cuadrados, hexágonos, círculos…</li>
     <li data-i18n="help.5">Pulsa «Generar», revisa la paleta y exporta SVG, PNG, leyenda o el póster por hojas.</li>
+    <li data-i18n="help.6">En «🎨 Mezclas» verás cómo preparar cada número con tus pinturas: partes, ml y con qué medirlos.</li>
   </ol>
   <h3 data-i18n="help.cmpTitle">Qué ofrecen otras aplicaciones parecidas</h3>
   <div class="table-wrap"><table class="cmp" id="cmpTable"></table></div>
@@ -396,6 +439,7 @@
 <script src="js/project.js"></script>
 <script src="js/autotune.js"></script>
 <script src="js/crop.js"></script>
+<script src="js/mixing.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

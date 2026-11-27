@@ -23,6 +23,7 @@ draw over the photo) and 11 piece shapes, exported as true-scale **SVG**. **Runs
 | **Colores / Colours** | 2–150 · paleta automática (k-means RGB/HSL/LAB), predefinida, tus pinturas (lista, `.gpl`, `.csv`, `.json`) o cuentagotas sobre la foto · numerar por superficie, tono o luminosidad |
 | **Piezas / Pieces** | zonas orgánicas (polígonos irregulares), celdas Voronoi, triángulos low-poly, cuadrados, ladrillos, triángulos equiláteros, hexágonos, rombos, octógonos + cuadrados, círculos en cuadrícula o en panal · unir piezas del mismo color · recortar al borde o solo piezas enteras |
 | **Exportar / Export** | SVG plantilla, en color, por capas (Inkscape), de corte/plóter · PNG con ppp · leyenda SVG/PNG · CSV · paleta `.gpl` · JSON |
+| **Mezclas / Mixing** | pestaña «🎨 Mezclas»: receta de cada número con tus pinturas base (juego básico, solo primarios o las tuyas, con su color ajustable), en partes y en ml para la superficie del cuadro, con el utensilio para medir cada cantidad (jeringas de 1–60 ml, vaso medidor, jarra o cubo) · parecido estimado (ΔE2000) · guía de método (jeringa, cantidades grandes, probar y ajustar, seguridad) · imprimir / PDF y CSV |
 | **Extras** | estimación de pintura (ml por color) · póster por hojas A4/A3/A2/Carta con solape y marcas de corte (imprimir o PDF) · editar o unir colores con deshacer · guardar/abrir proyecto · español / inglés |
 
 Los SVG usan `width="400mm" height="500mm" viewBox="0 0 400 500"`: **1 unidad = 1 mm**, así que se abren a tamaño real.
@@ -41,7 +42,9 @@ El algoritmo de zonas orgánicas es un port a JavaScript de
 documentados (M1–M5) en `src/js/pbn/pbn-core.js`, y `tools/` contiene los scripts que generan el port.
 También se usan **polylabel** (Mapbox, ISC), **rgb-lab** (Kevin Kwok, MIT), una respuesta de Stack Overflow
 (CC BY-SA), el relleno de Adam Milazzo y **d3-delaunay** (Observable/Mapbox, ISC, con Delaunator y robust-predicates).
-La idea del cuentagotas viene de **PBNify** (Daniel Munro, MIT). Licencias completas en
+La idea del cuentagotas viene de **PBNify** (Daniel Munro, MIT). Las mezclas de pintura usan la teoría de
+**Kubelka y Munk** (1931) y la diferencia de color **CIEDE2000** (CIE; notas de Sharma, Wu y Dalal, 2005,
+[doi:10.1002/col.20070](https://doi.org/10.1002/col.20070)): fórmulas publicadas, código propio. Licencias completas en
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 *The organic-regions algorithm is a JavaScript port of drakarah's Paint by numbers generator (MIT). All reused
