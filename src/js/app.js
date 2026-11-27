@@ -1,0 +1,779 @@
+/*
+ * app.js — user interface wiring for "Pintar por números / Paint by numbers".
+ * Original code for this project (MIT License, see LICENSE).
+ * Security notes: no network APIs are used anywhere; user-provided text is only ever inserted with textContent;
+ * generated SVG is parsed with DOMParser and contains only numbers, colours and our own labels.
+ */
+(function (PPN) {
+  'use strict';
+  const U = PPN.util, I = PPN.i18n;
+  const T = (k, v) => I.t(k, v);
+  const $ = (id) => document.getElementById(id);
+
+  // ------------------------------------------------------------------ settings schema (also used to validate projects)
+  const SHAPES = ['organic'].concat(PPN.tiles.SHAPES);
+  const SCHEMA = {
+    uiMode: { t: 'enum', v: ['auto', 'advanced'], d: 'auto' },
+    unit: { t: 'enum', v: ['mm', 'cm', 'm', 'in'], d: 'cm' },
+    widthMm: { t: 'num', min: 10, max: 50000, d: 400 }, heightMm: { t: 'num', min: 10, max: 50000, d: 500 },
+    frame: { t: 'enum', v: PPN.frames.SHAPES, d: 'rect' },
+    radius: { t: 'num', min: 0, max: 100, d: 15 }, starPoints: { t: 'int', min: 3, max: 24, d: 5 }, starInner: { t: 'num', min: 15, max: 90, d: 45 },
+    fit: { t: 'enum', v: ['cover', 'contain'], d: 'cover' }, zoom: { t: 'num', min: 1, max: 5, d: 1 },
+    panX: { t: 'num', min: -1, max: 1, d: 0 }, panY: { t: 'num', min: -1, max: 1, d: 0 }, bg: { t: 'color', d: '#ffffff' },
+    brightness: { t: 'num', min: -100, max: 100, d: 0 }, contrast: { t: 'num', min: -100, max: 100, d: 0 }, saturation: { t: 'num', min: -100, max: 100, d: 0 },
+    soften: { t: 'num', min: 0, max: 8, d: 1 }, detail: { t: 'int', min: 300, max: 2500, d: 1000 },
+    colors: { t: 'int', min: 2, max: 150, d: 16 }, paletteMode: { t: 'enum', v: ['auto', 'preset', 'custom', 'picker'], d: 'auto' },
+    preset2: { t: 'enum', v: PPN.palette.PRESET_IDS, d: 'basic24' }, presetCount: { t: 'int', min: 2, max: 150, d: 12 },
+    matching: { t: 'enum', v: ['kmeans', 'direct'], d: 'kmeans' }, colorSpace: { t: 'enum', v: ['lab', 'rgb', 'hsl'], d: 'lab' },
+    sort: { t: 'enum', v: ['area', 'hue', 'light'], d: 'area' }, seed: { t: 'int', min: 1, max: 999999, d: 1 },
+    shape: { t: 'enum', v: SHAPES, d: 'organic' }, tileMm: { t: 'num', min: 0.5, max: 2000, d: 10 },
+    merge: { t: 'bool', d: true }, despeckle: { t: 'int', min: 0, max: 50, d: 2 }, edge: { t: 'enum', v: ['clip', 'whole'], d: 'clip' },
+    edgeFocus: { t: 'num', min: 0, max: 100, d: 50 }, relax: { t: 'int', min: 0, max: 5, d: 1 },
+    minRegionMm: { t: 'num', min: 0.5, max: 500, d: 4 }, maxRegions: { t: 'int', min: 0, max: 50000, d: 0 },
+    smoothing: { t: 'int', min: 0, max: 6, d: 2 }, cleanupRuns: { t: 'int', min: 0, max: 6, d: 3 }, largeToSmall: { t: 'bool', d: true },
+    showNumbers: { t: 'bool', d: true }, minFont: { t: 'num', min: 0.5, max: 200, d: 1.8 }, maxFont: { t: 'num', min: 1, max: 500, d: 9 },
+    labelColor: { t: 'color', d: '#8c8c8c' }, lineColor: { t: 'color', d: '#5a5a5a' }, lineWidth: { t: 'num', min: 0.02, max: 10, d: 0.25 },
+    frameWidth: { t: 'num', min: 0.05, max: 10, d: 0.5 }, frameLine: { t: 'bool', d: true }, autoContrast: { t: 'bool', d: true },
+    coverage: { t: 'num', min: 10, max: 1000, d: 100 }, coats: { t: 'int', min: 1, max: 10, d: 2 }, margin: { t: 'num', min: 0, max: 100, d: 10 },
+    legendInSvg: { t: 'bool', d: false }, cutColor: { t: 'color', d: '#ff0000' }, pngDpi: { t: 'enum', v: ['72', '100', '150', '200', '300', '600'], d: '150' },
+    projImage: { t: 'bool', d: true },
+    posterPaper: { t: 'enum', v: Object.keys(PPN.poster.PAPERS), d: 'A4' }, posterOrient: { t: 'enum', v: ['portrait', 'landscape'], d: 'portrait' },
+    posterMargin: { t: 'num', min: 0, max: 50, d: 8 }, posterOverlap: { t: 'num', min: 0, max: 50, d: 10 }, posterContent: { t: 'enum', v: ['template', 'colored'], d: 'template' },
+  };
+  const S = {};
+  for (const k of Object.keys(SCHEMA)) S[k] = SCHEMA[k].d;
+  const GEOMETRY_KEYS = new Set(['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften', 'detail',
+    'colors', 'paletteMode', 'preset2', 'presetCount', 'matching', 'colorSpace', 'seed', 'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax',
+    'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall']);
+  const STYLE_KEYS = new Set(['showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast']);
+  const SIZE_PRESETS = [['custom'], ['20x30', 200, 300], ['30x40', 300, 400], ['40x50', 400, 500], ['50x70', 500, 700], ['60x80', 600, 800],
+    ['70x100', 700, 1000], ['100x150', 1000, 1500], ['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594], ['mural', 2000, 3000]];
+  const RAMP_PRESETS = new Set(['gray', 'sepia', 'warm', 'cool']);
+
+  const state = {
+    bmp: null, imgW: 0, imgH: 0, origComposed: null, composed: null,
+    result: null, numbering: null, busy: false, token: null, history: [], picker: [], outdated: false,
+    view: { k: 1, x: 0, y: 0, base: 1 }, customList: [],
+    stats: null, colorsTouched: false, autoNotes: null,
+  };
+
+  // ------------------------------------------------------------------ messages & progress
+  function msg(text, kind) { const m = $('msg'); m.textContent = text || ''; m.className = 'msg' + (kind ? ' ' + kind : ''); }
+  function errText(e) { return e && e.i18n ? T(e.i18n) : T('err.generic', { m: (e && e.message) || String(e) }); }
+  let lastProg = 0;
+  function progress(stage, p) {
+    const now = performance.now();
+    if (now - lastProg < 60 && p < 1) return;
+    lastProg = now;
+    $('progressText').textContent = T('st.' + stage) + (p > 0 ? ' · ' + Math.round(U.clamp(p, 0, 1) * 100) + ' %' : '');
+    $('progressBar').style.width = Math.round(U.clamp(p, 0, 1) * 100) + '%';
+  }
+  function setBusy(b) {
+    state.busy = b;
+    $('btnGenerate').disabled = b; $('btnCancel').disabled = !b; $('progress').hidden = !b;
+    document.querySelectorAll('.exp, #btnPrint, #btnSaveProject').forEach((x) => { x.disabled = b; });
+  }
+
+  // ------------------------------------------------------------------ settings <-> UI
+  const unitStep = { mm: 1, cm: 0.1, m: 0.001, in: 0.01 };
+  function fmtUnit(mm) { const v = U.fromMm(mm, S.unit); return +v.toFixed(S.unit === 'm' ? 4 : S.unit === 'mm' ? 1 : 3); }
+  function writeUI() {
+    for (const k of Object.keys(SCHEMA)) {
+      const el = $(k);
+      if (!el) continue;
+      if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = String(S[k]);
+    }
+    $('width').value = fmtUnit(S.widthMm); $('height').value = fmtUnit(S.heightMm);
+    $('width').step = $('height').step = unitStep[S.unit];
+    refreshOutputs(); refreshVisibility(); refreshInfo();
+  }
+  function readInput(k, el) {
+    const spec = SCHEMA[k];
+    let v;
+    if (spec.t === 'bool') v = el.checked;
+    else if (spec.t === 'num' || spec.t === 'int') { v = parseFloat(el.value); if (!isFinite(v)) return; v = U.clamp(spec.t === 'int' ? Math.round(v) : v, spec.min, spec.max); }
+    else if (spec.t === 'color') { if (!/^#[0-9a-f]{6}$/i.test(el.value)) return; v = el.value.toLowerCase(); }
+    else { if (!spec.v.includes(el.value)) return; v = el.value; }
+    S[k] = v;
+  }
+  function refreshOutputs() {
+    document.querySelectorAll('label.range output').forEach((o) => {
+      const inp = $(o.getAttribute('for'));
+      if (!inp) return;
+      let v = +inp.value;
+      if (inp.id === 'zoom') v = v.toFixed(2) + '×'; else if (inp.id === 'edgeFocus') v = v + ' %'; else if (inp.id === 'detail') v = v + ' px'; else if (inp.id === 'panX' || inp.id === 'panY') v = v.toFixed(2);
+      o.textContent = v;
+    });
+  }
+  function showIf(sel, cond) { document.querySelectorAll(sel).forEach((e) => { e.hidden = !cond; }); }
+  function refreshVisibility() {
+    showIf('.opt-roundrect', S.frame === 'roundrect'); showIf('.opt-star', S.frame === 'star');
+    showIf('.mode-preset', S.paletteMode === 'preset'); showIf('.opt-ramp', S.paletteMode === 'preset' && RAMP_PRESETS.has(S.preset2));
+    showIf('.mode-custom', S.paletteMode === 'custom'); showIf('.mode-picker', S.paletteMode === 'picker'); showIf('.mode-restricted', S.paletteMode !== 'auto');
+    const tiles = S.shape !== 'organic', circles = S.shape.startsWith('circles'), seeds = S.shape === 'voronoi' || S.shape === 'lowpoly';
+    showIf('.mode-tiles', tiles); showIf('.mode-organic', !tiles); showIf('.mode-merge', tiles && !circles);
+    showIf('.mode-edge', tiles && S.shape !== 'voronoi'); showIf('.mode-seeds', seeds); showIf('.mode-voronoi', S.shape === 'voronoi');
+    $('tileLabel').textContent = T(circles ? 'shape.dotSize' : seeds ? 'shape.cellSize' : 'shape.size');
+    $('drop').classList.toggle('has-image', !!state.bmp);
+  }
+  function refreshInfo() {
+    const W = S.widthMm, H = S.heightMm;
+    const o = Math.abs(W - H) < 0.5 ? T('size.squareO') : H > W ? T('size.portrait') : T('size.landscape');
+    const area = W * H / 1e6;
+    $('sizeInfo').textContent = T('size.info', { w: I.num(fmtUnit(W), 3) + ' ' + S.unit, h: I.num(fmtUnit(H), 3) + ' ' + S.unit, o, a: area >= 0.1 ? I.num(area, 2) + ' m²' : I.num(area * 1e4, 0) + ' cm²' });
+    if (S.shape !== 'organic') {
+      const est = PPN.tiles.estimate(S.shape, W, H, S.tileMm);
+      $('tileInfo').textContent = T('shape.tileInfo', { n: I.num(est) }) + (est > 80000 ? ' · ' + T('shape.tooMany', { max: I.num(80000) }) : '');
+      $('tileInfo').classList.toggle('err', est > 80000);
+    }
+    const ps = PPN.render.pngSize(W, H, +S.pngDpi);
+    $('pngInfo').textContent = T('exp.pngInfo', { w: I.num(ps.w), h: I.num(ps.h), dpi: +S.pngDpi }) + (ps.reduced ? ' ' + T('exp.pngReduced', { dpi: ps.dpi }) : '');
+    const list = parseCustom(true);
+    $('customCount').textContent = T('col.customCount', { n: list ? list.length : 0 });
+    refreshPoster();
+  }
+
+  function fillSelect(sel, items) {
+    const cur = sel.value;
+    sel.replaceChildren(...items.map(([v, label]) => U.el('option', { value: v, text: label })));
+    if (items.some(([v]) => v === cur)) sel.value = cur;
+  }
+  function fillDynamicSelects() {
+    fillSelect($('frame'), PPN.frames.SHAPES.map((s) => [s, T('frame.' + s)]));
+    fillSelect($('shape'), SHAPES.map((s) => [s, T('shp.' + s)]));
+    fillSelect($('preset2'), PPN.palette.PRESET_IDS.map((s) => [s, T('pre.' + s)]));
+    fillSelect($('preset'), SIZE_PRESETS.map(([id, w, h]) => [id, id === 'custom' ? T('size.custom') : id === 'mural' ? T('size.mural') + ' 2 × 3 m' : /^A\d/.test(id) ? `${id} (${w / 10} × ${h / 10} cm)` : `${w / 10} × ${h / 10} cm`]));
+    const match = SIZE_PRESETS.find(([id, w, h]) => w && ((Math.abs(w - S.widthMm) < 0.5 && Math.abs(h - S.heightMm) < 0.5) || (Math.abs(h - S.widthMm) < 0.5 && Math.abs(w - S.heightMm) < 0.5)));
+    $('preset').value = match ? match[0] : 'custom';
+  }
+
+  // ------------------------------------------------------------------ palettes
+  function parseCustom(silent) {
+    const txt = $('customPalette').value;
+    if (!txt.trim()) return [];
+    try { return PPN.palette.parsePalette(txt, 'list.txt'); } catch (e) { if (!silent) throw e; return null; }
+  }
+  function restriction() {
+    if (S.paletteMode === 'auto') return null;
+    let list;
+    if (S.paletteMode === 'preset') list = PPN.palette.preset(S.preset2, S.presetCount);
+    else if (S.paletteMode === 'custom') list = parseCustom(false);
+    else list = state.picker.map((hex) => ({ hex }));
+    const rgb = (list || []).map((c) => U.parseHex(c.hex)).filter(Boolean);
+    if (!rgb.length) throw Object.assign(new Error('empty'), { i18n: 'err.needPalette' });
+    return rgb;
+  }
+  function renderPicker() {
+    $('pickerChips').replaceChildren(...state.picker.map((hex, i) => {
+      const b = U.el('button', { type: 'button', class: 'chip', title: hex + ' ×', 'aria-label': hex });
+      b.style.background = hex;
+      b.addEventListener('click', () => { state.picker.splice(i, 1); renderPicker(); markOutdated(); });
+      return b;
+    }));
+  }
+
+  // ------------------------------------------------------------------ image loading & original preview
+  async function loadImage(file) {
+    try {
+      const bmp = await PPN.prep.loadFile(file);
+      setImage(bmp);
+    } catch (e) { msg(errText(e), 'err'); }
+  }
+  function setImage(bmp) {
+    if (state.bmp && state.bmp.close) state.bmp.close();
+    state.bmp = bmp; state.imgW = bmp.width; state.imgH = bmp.height;
+    // a new photo invalidates the previous design
+    state.result = null; state.numbering = null; state.history = []; state.outdated = false; state.composed = null;
+    $('compare').value = '0';
+    $('imgInfo').textContent = T('img.loaded', { w: bmp.width, h: bmp.height });
+    $('drop').querySelector('.drop-title').textContent = T('img.change');
+    drawThumb();
+    state.stats = PPN.autotune.analyze(bmp);
+    if (S.uiMode === 'auto' && !state.colorsTouched) S.colors = PPN.autotune.suggestColors(state.stats);
+    if (S.uiMode === 'auto') applyAuto(); else writeUI();
+    renderPalette(); renderStats();
+    selectTab('result');
+    msg(T('msg.photoReady'), 'ok');
+    updateOriginal(true);
+  }
+  function drawThumb() {
+    const c = $('thumb'), b = state.bmp;
+    if (!b) { c.hidden = true; return; }
+    const s = Math.min(1, 480 / Math.max(b.width, b.height));
+    c.width = Math.max(1, Math.round(b.width * s)); c.height = Math.max(1, Math.round(b.height * s));
+    c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+    c.hidden = false;
+  }
+  let origTimer = 0;
+  function updateOriginal(now) {
+    clearTimeout(origTimer);
+    origTimer = setTimeout(() => {
+      if (!state.bmp) return;
+      try {
+        const L = layout();
+        const comp = PPN.prep.compose(state.bmp, L, Object.assign(adjust(), { detail: Math.min(S.detail, 900) }));
+        state.origComposed = comp; state.origLayout = L;
+        drawOriginal(comp, L, $('origCanvas'));
+        if (!state.result) showPhotoPreview();
+      } catch (e) { msg(errText(e), 'err'); }
+    }, now ? 0 : 120);
+  }
+  /** Before the first "Generate": show the framed photo in the main preview. */
+  function showPhotoPreview() {
+    if (state.result || !state.origComposed) return;
+    $('emptyState').hidden = true; $('stage').hidden = false;
+    $('svgHost').replaceChildren(); $('svgHost').style.clipPath = '';
+    drawOriginal(state.origComposed, state.origLayout, $('cmpCanvas'));
+    fitView();
+  }
+  function drawOriginal(comp, L, c) {
+    const src = comp.canvas;
+    c.width = src.width; c.height = src.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(src, 0, 0);
+    // dim outside the frame (even-odd: rectangle minus frame)
+    const p = new Path2D(); p.rect(0, 0, L.W, L.H); p.addPath(new Path2D(PPN.frames.pathD(L.frame.shape, L.W, L.H, L.frame.opt)));
+    ctx.save(); ctx.scale(src.width / L.W, src.height / L.H);
+    ctx.fillStyle = 'rgba(20,15,10,0.55)'; ctx.fill(p, 'evenodd');
+    ctx.strokeStyle = '#c2410c'; ctx.lineWidth = Math.max(L.W, L.H) / 300;
+    ctx.stroke(new Path2D(PPN.frames.pathD(L.frame.shape, L.W, L.H, L.frame.opt)));
+    ctx.restore();
+  }
+  function layout() {
+    return { W: S.widthMm, H: S.heightMm, frame: { shape: S.frame, opt: { radius: S.radius, starPoints: S.starPoints, starInner: S.starInner } }, fit: S.fit, zoom: S.zoom, panX: S.panX, panY: S.panY, bg: S.bg };
+  }
+  function adjust() { return { brightness: S.brightness, contrast: S.contrast, saturation: S.saturation, soften: S.soften, detail: S.detail }; }
+
+  // ------------------------------------------------------------------ automatic mode
+  /** Derives every advanced setting from the photo analysis and the four user choices. */
+  function applyAuto() {
+    if (!state.stats) { renderAutoSummary(); return; }
+    const d = PPN.autotune.derive(state.stats, { W: S.widthMm, H: S.heightMm, colors: S.colors, shape: S.shape });
+    Object.assign(S, d.values);
+    state.autoNotes = d.notes;
+    writeUI();
+    renderAutoSummary();
+  }
+  function renderAutoSummary() {
+    const ul = $('autoSummary');
+    if (!state.autoNotes) { ul.replaceChildren(U.el('li', { class: 'muted', text: T('auto.waiting') })); return; }
+    const lines = [[ 'auto.colorsSuggested', { n: S.colors } ]].concat(state.autoNotes);
+    ul.replaceChildren(...lines.map(([k, v]) => {
+      const vars = {};
+      for (const key of Object.keys(v)) vars[key] = typeof v[key] === 'number' ? I.num(v[key], 2) : v[key];
+      return U.el('li', { text: T(k, vars) });
+    }));
+  }
+  function setUiMode(mode) {
+    S.uiMode = mode === 'advanced' ? 'advanced' : 'auto';
+    U.storeSet('ppn.mode', S.uiMode);
+    document.body.classList.toggle('ui-auto', S.uiMode === 'auto');
+    $('modeAuto').setAttribute('aria-pressed', String(S.uiMode === 'auto'));
+    $('modeAdv').setAttribute('aria-pressed', String(S.uiMode === 'advanced'));
+    if (S.uiMode === 'auto') { applyAuto(); updateOriginal(); }
+  }
+
+  // ------------------------------------------------------------------ (i) info icons + tooltip
+  const TIP_IDS = ['modeAuto', 'modeAdv', 'unit', 'preset', 'width', 'height', 'btnSwap', 'btnRatio', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'bg', 'zoom', 'panX', 'panY',
+    'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
+    'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
+    'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'compare'];
+  function initTips() {
+    const tip = $('tooltip');
+    let current = null;
+    const show = (icon) => {
+      current = icon;
+      tip.textContent = T('tip.' + icon.dataset.tip);
+      tip.hidden = false;
+      const r = icon.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+      let x = r.left + r.width / 2 - tw / 2, y = r.bottom + 8;
+      x = U.clamp(x, 8, window.innerWidth - tw - 8);
+      if (y + th > window.innerHeight - 8) y = r.top - th - 8;
+      tip.style.left = Math.round(x) + 'px'; tip.style.top = Math.round(Math.max(8, y)) + 'px';
+    };
+    const hide = () => { current = null; tip.hidden = true; };
+    for (const id of TIP_IDS) {
+      const el = $(id);
+      if (!el) continue;
+      const icon = U.el('span', { class: 'info', tabindex: '0', role: 'button', 'data-tip': id, 'aria-label': T('info.aria') }, 'i');
+      icon.addEventListener('mouseenter', () => show(icon));
+      icon.addEventListener('mouseleave', hide);
+      icon.addEventListener('focus', () => show(icon));
+      icon.addEventListener('blur', hide);
+      // inside a <label>, a click would toggle/focus the control: keep it for the tooltip instead (touch screens)
+      icon.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (current === icon) hide(); else show(icon); });
+      icon.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+      if (el.tagName === 'BUTTON') { el.after(icon); continue; }
+      const label = el.closest('label');
+      if (!label) continue;
+      const span = label.querySelector(':scope > span');
+      if (!span) { label.append(icon); continue; }
+      // keep text + icon together as one grid/flex item; the text span keeps its data-i18n
+      const wrap = U.el('span', { class: 'lbl' });
+      span.replaceWith(wrap); wrap.append(span, icon);
+    }
+    window.addEventListener('scroll', hide, true);
+  }
+  function selectTab(name) {
+    document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+    document.querySelectorAll('.tabpanel').forEach((p) => { p.hidden = p.id !== 'tab-' + name; });
+    if (name === 'result') requestAnimationFrame(fitView);
+    if (name === 'poster') refreshPoster();
+  }
+
+  // ------------------------------------------------------------------ generation
+  async function generate() {
+    if (state.busy) return;
+    if (!state.bmp) { msg(T('msg.noImage'), 'err'); return; }
+    if (S.uiMode === 'auto') applyAuto();
+    setBusy(true); msg('');
+    const token = state.token = new U.CancelToken();
+    const t0 = performance.now();
+    try {
+      progress('compose', 0);
+      await U.delay(30);
+      const L = layout();
+      const comp = PPN.prep.compose(state.bmp, L, adjust());
+      state.composed = comp;
+      const restrict = restriction();
+      const common = { W: L.W, H: L.H, colors: S.colors, colorSpace: { rgb: 0, hsl: 1, lab: 2 }[S.colorSpace], restrict, matching: S.matching, seed: S.seed };
+      let result;
+      if (S.shape === 'organic') {
+        const pxPerMm = comp.input.width / L.W;
+        const dPx = S.minRegionMm * pxPerMm;
+        result = await PPN.organic.run(comp.input, Object.assign(common, {
+          minAreaPx: Math.max(1, Math.PI / 4 * dPx * dPx), maxRegions: S.maxRegions, cleanupRuns: S.cleanupRuns, smoothing: S.smoothing, largeToSmall: S.largeToSmall,
+        }), progress, token);
+      } else {
+        result = await PPN.tiles.run(comp.input, Object.assign(common, {
+          shape: S.shape, size: S.tileMm, frame: L.frame, edge: S.edge, merge: S.merge, despeckle: S.despeckle, edgeFocus: S.edgeFocus / 100, relax: S.relax,
+        }), progress, token);
+      }
+      progress('render', 1);
+      Object.assign(result, { W: L.W, H: L.H, frame: L.frame, shape: S.shape, edge: S.edge, ms: performance.now() - t0 });
+      state.result = result; state.history = []; state.outdated = false;
+      renumber();
+      drawCompare();
+      fitView();
+      renderAll();
+      msg(T('msg.done', { s: I.num(result.ms / 1000, 1), r: I.num(result.regions.length), c: result.colors.length }), 'ok');
+    } catch (e) {
+      if (e && e.cancelled) msg(T('msg.cancelled')); else { console.error(e); msg(errText(e), 'err'); }
+    } finally { setBusy(false); }
+  }
+  function renumber() {
+    const r = state.result;
+    const areas = new Float64Array(r.colors.length);
+    for (const g of r.regions) areas[g.c] += g.area;
+    state.numbering = PPN.palette.numbering(r.colors, areas, S.sort);
+  }
+  function markOutdated() { if (state.result && !state.busy) { state.outdated = true; msg(T('msg.outdated')); } }
+
+  // ------------------------------------------------------------------ rendering
+  function styleOpts(extra) {
+    return Object.assign({
+      W: state.result.W, H: state.result.H, frame: state.result.frame, numbering: state.numbering,
+      lineColor: S.lineColor, lineWidth: S.lineWidth, labelColor: S.labelColor, minFont: S.minFont, maxFont: Math.max(S.minFont, S.maxFont),
+      frameColor: '#222222', frameWidth: S.frameWidth, autoContrast: false,
+      clip: state.result.kind === 'organic' || (state.result.kind === 'circles' && state.result.edge === 'clip'),
+      title: T('app.title'),
+    }, extra || {});
+  }
+  function renderAll() { renderPreview(); renderPalette(); renderStats(); refreshPoster(); }
+  let previewQueued = false;
+  function queuePreview() { if (previewQueued) return; previewQueued = true; requestAnimationFrame(() => { previewQueued = false; renderPreview(); }); }
+  function renderPreview() {
+    const r = state.result;
+    if (!r) { if (state.origComposed) showPhotoPreview(); else { $('emptyState').hidden = false; $('stage').hidden = true; } return; }
+    $('emptyState').hidden = true; $('stage').hidden = false;
+    const fill = $('vFill').checked;
+    const svgText = PPN.render.svg(r, styleOpts({
+      layers: { fill, outline: $('vLines').checked, labels: $('vNumbers').checked && S.showNumbers, frame: S.frameLine, legend: false },
+      forPreview: true, idPrefix: 'pv', autoContrast: fill && S.autoContrast, background: fill ? null : '#ffffff',
+    }));
+    const doc = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+    if (doc.documentElement.nodeName !== 'svg') return;
+    $('svgHost').replaceChildren(document.importNode(doc.documentElement, true));
+    applyCompare();
+  }
+  function drawCompare() {
+    const c = $('cmpCanvas'), comp = state.composed;
+    if (!comp) return;
+    c.width = comp.canvas.width; c.height = comp.canvas.height;
+    c.getContext('2d').drawImage(comp.canvas, 0, 0);
+  }
+  function applyCompare() { const v = +$('compare').value; $('svgHost').style.clipPath = v > 0 ? `inset(0 0 0 ${v}%)` : ''; }
+  function renderStats() {
+    const r = state.result, box = $('stats');
+    if (!r) { box.replaceChildren(); return; }
+    const rows = PPN.render.paletteRows(r, state.numbering, { coverage: S.coverage, coats: S.coats, margin: S.margin });
+    const ml = rows.reduce((a, x) => a + x.ml, 0);
+    let smallest = Infinity; for (const g of r.regions) if (g.area < smallest) smallest = g.area;
+    const item = (k, v) => U.el('span', null, T(k) + ': ', U.el('b', { text: v }));
+    const items = [
+      item('stat.size', `${I.num(fmtUnit(r.W), 3)} × ${I.num(fmtUnit(r.H), 3)} ${S.unit}`),
+      item('stat.colors', String(r.colors.length)),
+      item('stat.regions', I.num(r.regions.length)),
+    ];
+    if (r.tileCount) items.push(item('stat.tiles', I.num(r.tileCount)));
+    items.push(item('stat.smallest', 'Ø ' + I.num(2 * Math.sqrt(smallest / Math.PI), 1) + ' mm'));
+    items.push(item('stat.paint', I.num(ml, 0) + ' ml'));
+    if (r.ms) items.push(item('stat.time', I.num(r.ms / 1000, 1) + ' s'));
+    box.replaceChildren(...items);
+  }
+  function renderPalette() {
+    const r = state.result, body = $('palBody');
+    if (!r) { body.replaceChildren(); $('palSummary').textContent = ''; return; }
+    const rows = PPN.render.paletteRows(r, state.numbering, { coverage: S.coverage, coats: S.coats, margin: S.margin });
+    const total = rows.reduce((a, x) => a + x.ml, 0);
+    $('palSummary').textContent = T('pal.summary', { n: rows.length, ml: I.num(total, 0) });
+    body.replaceChildren(...rows.map((row) => {
+      const color = U.el('input', { type: 'color', value: row.hex, 'aria-label': row.hex });
+      const hexCell = U.el('td', { class: 'num', text: row.hex }), rgbCell = U.el('td', { class: 'num hide-sm', text: row.rgb.join(', ') });
+      let before = null;
+      color.addEventListener('focus', () => { before = r.colors[row.idx].slice(); });
+      color.addEventListener('input', () => {
+        const rgb = U.parseHex(color.value); if (!rgb) return;
+        const c = r.colors[row.idx]; c[0] = rgb[0]; c[1] = rgb[1]; c[2] = rgb[2];
+        hexCell.textContent = color.value; rgbCell.textContent = rgb.join(', ');
+        queuePreview();
+      });
+      color.addEventListener('change', () => { if (before) { state.history.push({ type: 'color', model: r, idx: row.idx, prev: before }); before = r.colors[row.idx].slice(); $('btnUndo').disabled = false; } });
+      const sel = U.el('select', { 'aria-label': T('pal.merge') });
+      sel.append(U.el('option', { value: '', text: '—' }));
+      for (const o of rows) if (o.idx !== row.idx) sel.append(U.el('option', { value: String(o.idx), text: String(o.number) }));
+      sel.addEventListener('change', () => { if (sel.value !== '') mergeColors(row.idx, +sel.value); });
+      const area = row.areaMm2 >= 1e6 ? I.num(row.areaMm2 / 1e6, 2) + ' m²' : I.num(row.areaMm2 / 100, 1) + ' cm²';
+      return U.el('tr', null,
+        U.el('td', { class: 'no', text: String(row.number) }), U.el('td', null, color), hexCell, rgbCell,
+        U.el('td', { class: 'num', text: area }), U.el('td', { class: 'num', text: I.num(row.areaPct, 1) }),
+        U.el('td', { class: 'num hide-sm', text: I.num(row.regions) }), U.el('td', { class: 'num', text: I.num(row.ml, 1) }), U.el('td', null, sel));
+    }));
+    $('btnUndo').disabled = !state.history.length;
+  }
+  async function mergeColors(fi, ti) {
+    if (state.busy || !state.result) return;
+    const old = state.result;
+    setBusy(true); msg(T('msg.merging'));
+    const token = state.token = new U.CancelToken();
+    try {
+      const m = await old.merge(fi, ti, progress, token);
+      if (!m) return;
+      Object.assign(m, { W: old.W, H: old.H, frame: old.frame, shape: old.shape, edge: old.edge, ms: old.ms });
+      state.history.push({ type: 'model', model: old, numbering: state.numbering });
+      state.result = m; renumber(); renderAll(); msg('');
+    } catch (e) { if (e && e.cancelled) msg(T('msg.cancelled')); else { console.error(e); msg(errText(e), 'err'); } }
+    finally { setBusy(false); renderPalette(); }
+  }
+  function undo() {
+    const h = state.history.pop();
+    if (!h) return;
+    if (h.type === 'color') { const c = h.model.colors[h.idx]; c[0] = h.prev[0]; c[1] = h.prev[1]; c[2] = h.prev[2]; }
+    else { state.result = h.model; state.numbering = h.numbering; }
+    renderAll();
+  }
+
+  // ------------------------------------------------------------------ view (zoom / pan)
+  function fitView() {
+    const r = state.result || (state.origComposed && state.origLayout); if (!r) return;
+    const vp = $('viewport'), pad = 16;
+    if (!vp.clientWidth) return; // tab hidden; refitted when shown
+    const base = Math.min((vp.clientWidth - 2 * pad) / r.W, (vp.clientHeight - 2 * pad) / r.H);
+    state.view.base = base;
+    const st = $('stage');
+    st.style.width = r.W * base + 'px'; st.style.height = r.H * base + 'px';
+    state.view.k = 1; state.view.x = (vp.clientWidth - r.W * base) / 2; state.view.y = (vp.clientHeight - r.H * base) / 2;
+    applyView();
+  }
+  function applyView() { $('stage').style.transform = `translate(${state.view.x}px, ${state.view.y}px) scale(${state.view.k})`; }
+  function zoomAt(f, cx, cy) {
+    const v = state.view, k2 = U.clamp(v.k * f, 0.2, 40);
+    v.x = cx - (cx - v.x) * (k2 / v.k); v.y = cy - (cy - v.y) * (k2 / v.k); v.k = k2; applyView();
+  }
+  function initViewport() {
+    const vp = $('viewport');
+    vp.addEventListener('wheel', (e) => { if ($('stage').hidden) return; e.preventDefault(); const r = vp.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    let drag = null;
+    const pts = new Map();
+    vp.addEventListener('pointerdown', (e) => { if ($('stage').hidden) return; vp.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y, d: null }; });
+    vp.addEventListener('pointermove', (e) => {
+      if (!drag || !pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { // pinch zoom
+        const [a, b] = [...pts.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (drag.d) { const r = vp.getBoundingClientRect(); zoomAt(d / drag.d, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); }
+        drag.d = d; return;
+      }
+      state.view.x = drag.vx + e.clientX - drag.x; state.view.y = drag.vy + e.clientY - drag.y; applyView();
+    });
+    const end = (e) => { pts.delete(e.pointerId); if (!pts.size) drag = null; else if (drag) { drag.d = null; const p = [...pts.values()][0]; drag.x = p[0]; drag.y = p[1]; drag.vx = state.view.x; drag.vy = state.view.y; } };
+    vp.addEventListener('pointerup', end); vp.addEventListener('pointercancel', end);
+    $('zoomIn').addEventListener('click', () => zoomAt(1.3, vp.clientWidth / 2, vp.clientHeight / 2));
+    $('zoomOut').addEventListener('click', () => zoomAt(1 / 1.3, vp.clientWidth / 2, vp.clientHeight / 2));
+    $('zoomFit').addEventListener('click', fitView);
+    let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fitView, 150); });
+  }
+
+  // ------------------------------------------------------------------ exports
+  function baseName() {
+    const r = state.result;
+    return `pintar-por-numeros_${Math.round(r.W)}x${Math.round(r.H)}mm_${r.shape}_${r.colors.length}col`;
+  }
+  function rowsNow() { return PPN.render.paletteRows(state.result, state.numbering, { coverage: S.coverage, coats: S.coats, margin: S.margin }); }
+  function variantOpts(kind) {
+    const legend = S.legendInSvg ? rowsNow() : null;
+    const L = { fill: false, outline: true, labels: S.showNumbers, frame: S.frameLine, legend: !!legend };
+    switch (kind) {
+      case 'colored': return styleOpts({ layers: Object.assign(L, { fill: true, labels: false }), legendRows: legend, lineWidth: Math.min(S.lineWidth, 0.15) });
+      case 'layered': return styleOpts({ layers: Object.assign(L, { fill: true, labels: true, frame: true }), legendRows: legend });
+      case 'cut': return styleOpts({ layers: { fill: false, outline: true, labels: false, frame: true, legend: false }, lineColor: S.cutColor, frameColor: S.cutColor, lineWidth: 0.1, frameWidth: 0.1, clip: false });
+      default: return styleOpts({ layers: L, legendRows: legend });
+    }
+  }
+  function legendSub() {
+    const r = state.result;
+    return T('legend.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, shape: T('shp.' + r.shape), n: r.colors.length, cov: S.coverage, coats: S.coats, m: S.margin });
+  }
+  async function doExport(kind) {
+    if (!state.result) { msg(T('msg.needResult'), 'err'); return; }
+    const name = baseName();
+    let file, blob;
+    try {
+      if (kind.startsWith('svg-')) {
+        const v = kind.slice(4);
+        blob = new Blob([PPN.render.svg(state.result, variantOpts(v))], { type: 'image/svg+xml' });
+        file = `${name}_${v}.svg`;
+      } else if (kind.startsWith('png-')) {
+        const v = kind.slice(4);
+        const o = variantOpts(v === 'colored' ? 'colored' : 'template');
+        o.layers.legend = false; o.legendRows = null;
+        const ps = PPN.render.pngSize(state.result.W, state.result.H, +S.pngDpi);
+        setBusy(true); progress('render', 0.5);
+        try { blob = await PPN.render.svgToPng(PPN.render.svg(state.result, o), ps.w, ps.h, ps.dpi, '#ffffff'); } finally { setBusy(false); }
+        file = `${name}_${v}_${ps.dpi}dpi.png`;
+      } else if (kind === 'legend-svg' || kind === 'legend-png') {
+        const sheet = PPN.render.legendSheet(rowsNow(), { subtitle: legendSub(), footer: T('legend.footer') });
+        if (kind === 'legend-svg') { blob = new Blob([sheet.svg], { type: 'image/svg+xml' }); file = `${name}_legend.svg`; }
+        else { const ps = PPN.render.pngSize(sheet.W, sheet.H, 200); blob = await PPN.render.svgToPng(sheet.svg, ps.w, ps.h, ps.dpi, '#ffffff'); file = `${name}_legend.png`; }
+      } else if (kind === 'csv') {
+        blob = new Blob(['\ufeff' + PPN.palette.toCSV(rowsNow(), T('csv.header').split(','))], { type: 'text/csv;charset=utf-8' }); file = `${name}_palette.csv`;
+      } else if (kind === 'gpl') {
+        blob = new Blob([PPN.palette.toGPL(rowsNow(), name)], { type: 'text/plain;charset=utf-8' }); file = `${name}.gpl`;
+      } else if (kind === 'json') {
+        const rows = rowsNow().map((r) => ({ number: r.number, hex: r.hex, rgb: r.rgb, areaPercent: +r.areaPct.toFixed(3), areaMm2: +r.areaMm2.toFixed(1), regions: r.regions, paintMl: +r.ml.toFixed(1) }));
+        blob = new Blob([JSON.stringify({ widthMm: state.result.W, heightMm: state.result.H, shape: state.result.shape, palette: rows }, null, 1)], { type: 'application/json' }); file = `${name}_palette.json`;
+      }
+      if (blob) { U.download(blob, file); msg(T('msg.exported', { name: file }), 'ok'); }
+    } catch (e) { console.error(e); msg(kind.includes('png') ? T('err.png') : errText(e), 'err'); }
+  }
+
+  // ------------------------------------------------------------------ project save / load
+  function saveProject() {
+    let img = null;
+    if (S.projImage && state.bmp) img = PPN.prep.imageToDataUrl(state.bmp, 4096);
+    const custom = parseCustom(true) || [];
+    const text = PPN.project.serialize(S, SCHEMA, custom.concat(state.picker.map((hex) => ({ hex, name: 'picker' }))), img);
+    U.download(new Blob([text], { type: 'application/json' }), 'pintar-por-numeros_proyecto.json');
+    msg(T('msg.saved'), 'ok');
+  }
+  async function loadProject(file) {
+    try {
+      if (file.size > 80 * 1024 * 1024) throw Object.assign(new Error('big'), { i18n: 'err.projectTooBig' });
+      const text = await file.text();
+      const p = PPN.project.parse(text, SCHEMA);
+      Object.assign(S, p.settings);
+      const custom = p.customPalette.filter((c) => c.name !== 'picker');
+      state.picker = p.customPalette.filter((c) => c.name === 'picker').map((c) => c.hex);
+      $('customPalette').value = custom.map((c) => (c.name ? `${c.hex} ${c.name}` : c.hex)).join('\n');
+      renderPicker(); fillDynamicSelects(); writeUI(); setUiMode(S.uiMode);
+      if (p.image) setImage(await PPN.prep.loadDataUrl(p.image)); else updateOriginal();
+      msg(p.rejected.length ? T('msg.loadedSkipped', { k: p.rejected.join(', ') }) : T('msg.loaded'), 'ok');
+    } catch (e) { msg(errText(e), 'err'); }
+  }
+
+  // ------------------------------------------------------------------ poster
+  function refreshPoster() {
+    const W = state.result ? state.result.W : S.widthMm, H = state.result ? state.result.H : S.heightMm;
+    const fr = state.result ? state.result.frame : layout().frame;
+    const L = PPN.poster.layout(W, H, { paper: S.posterPaper, orient: S.posterOrient, margin: S.posterMargin, overlap: S.posterOverlap });
+    $('posterInfo').textContent = T('pos.info', { n: L.pages.length, c: L.cols, r: L.rows, paper: S.posterPaper, aw: I.num(L.aw, 1), ah: I.num(L.ah, 1) });
+    const doc = new DOMParser().parseFromString(PPN.poster.previewSVG(L, W, H, PPN.frames.pathD(fr.shape, W, H, fr.opt)), 'image/svg+xml');
+    $('posterHost').replaceChildren(document.importNode(doc.documentElement, true));
+    return L;
+  }
+  function printPoster() {
+    if (!state.result) { msg(T('msg.needResult'), 'err'); return; }
+    const L = refreshPoster();
+    const colored = S.posterContent === 'colored';
+    const svgText = PPN.render.svg(state.result, styleOpts({
+      layers: { fill: colored, outline: true, labels: S.showNumbers && !colored, frame: S.frameLine, legend: false },
+      forPreview: true, idPrefix: 'pp', lineWidth: colored ? Math.min(S.lineWidth, 0.15) : S.lineWidth,
+    }));
+    msg(T('msg.printing'));
+    PPN.poster.print(svgText, L, state.result.W, state.result.H, { page: T('pos.page'), row: T('pos.row'), col: T('pos.col'), size: `${I.num(fmtUnit(state.result.W), 3)} × ${I.num(fmtUnit(state.result.H), 3)} ${S.unit}` });
+  }
+
+  // ------------------------------------------------------------------ dialogs (credits / help)
+  const CREDITS = [
+    ['Paint by numbers generator — drake7707 / drakarah', 'MIT', 'https://github.com/drakarah/paintbynumbersgenerator', 'cred.pbn'],
+    ['polylabel — Mapbox', 'ISC', 'https://github.com/mapbox/polylabel', 'cred.polylabel'],
+    ['d3-delaunay v6.0.4 — Observable, Inc. / Mapbox', 'ISC', 'https://github.com/d3/d3-delaunay', 'cred.d3'],
+    ['Delaunator — Mapbox', 'ISC', 'https://github.com/mapbox/delaunator', 'cred.delaunator'],
+    ['robust-predicates — Vladimir Agafonkin', 'Unlicense', 'https://github.com/mourner/robust-predicates', 'cred.robust'],
+    ['rgb-lab — Kevin Kwok (antimatter15)', 'MIT', 'https://github.com/antimatter15/rgb-lab', 'cred.rgblab'],
+    ['RGB ↔ HSL — Stack Overflow answer 9493060', 'CC BY-SA', 'https://stackoverflow.com/a/9493060', 'cred.hsl'],
+    ['A More Efficient Flood Fill — Adam Milazzo', '—', 'http://www.adammil.net/blog/v126_A_More_Efficient_Flood_Fill.html', 'cred.fill'],
+    ['PBNify — Daniel Munro', 'MIT', 'https://github.com/daniel-munro/pbnify', 'cred.pbnify'],
+  ];
+  function renderCredits() {
+    $('creditsList').replaceChildren(
+      U.el('div', { class: 'credit' }, U.el('b', { text: 'Pintar por números / Paint by numbers — MIT' }), T('cred.own')),
+      ...CREDITS.map(([name, lic, url, key]) => U.el('div', { class: 'credit' },
+        U.el('b', { text: `${name} · ${lic}` }), T(key), ' ', U.el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: url }))));
+  }
+  function renderHelpTable() {
+    const en = I.lang === 'en';
+    const head = U.el('tr', null, U.el('th', { text: T('cmp.app') }), U.el('th', { text: T('cmp.type') }), U.el('th', { text: T('cmp.options') }));
+    $('cmpTable').replaceChildren(U.el('thead', null, head), U.el('tbody', null, ...I.CMP.map((r) => U.el('tr', null,
+      U.el('td', { text: r[0] }), U.el('td', { text: en ? r[2] : r[1] }), U.el('td', { text: en ? r[4] : r[3] })))),
+    U.el('caption', { class: 'small muted', text: T('cmp.note') }));
+  }
+
+  // ------------------------------------------------------------------ language
+  function setLang(l) {
+    I.set(l); U.storeSet('ppn.lang', I.lang);
+    I.apply(document);
+    $('btnLang').textContent = I.lang === 'en' ? 'ES' : 'EN';
+    fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); renderAutoSummary();
+    document.querySelectorAll('.info').forEach((i) => i.setAttribute('aria-label', T('info.aria')));
+    if (state.bmp) { $('imgInfo').textContent = T('img.loaded', { w: state.imgW, h: state.imgH }); $('drop').querySelector('.drop-title').textContent = T('img.change'); }
+    if (state.result) renderAll();
+  }
+
+  // ------------------------------------------------------------------ wiring
+  const AUTO_CHOICES = new Set(['widthMm', 'heightMm', 'frame', 'colors', 'shape']);
+  function onSettingChange(k) {
+    if (k === 'frame' && PPN.frames.forcesSquare(S.frame)) { S.heightMm = S.widthMm; }
+    if (k === 'colors') state.colorsTouched = true;
+    if (k === 'sort' && state.result) { renumber(); renderAll(); }
+    if (S.uiMode === 'auto' && AUTO_CHOICES.has(k)) applyAuto();
+    writeUI();
+    if (GEOMETRY_KEYS.has(k)) { if (['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften'].includes(k)) updateOriginal(); markOutdated(); }
+    if (STYLE_KEYS.has(k) && state.result) queuePreview();
+    if (['coverage', 'coats', 'margin'].includes(k) && state.result) { renderPalette(); renderStats(); }
+  }
+  function init() {
+    I.set(U.storeGet('ppn.lang') || 'es');
+    I.apply(document);
+    $('btnLang').textContent = I.lang === 'en' ? 'ES' : 'EN';
+    fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); initViewport(); renderPicker();
+    initTips();
+    setUiMode(U.storeGet('ppn.mode') || 'auto');
+    $('modeAuto').addEventListener('click', () => setUiMode('auto'));
+    $('modeAdv').addEventListener('click', () => setUiMode('advanced'));
+    $('btnToAdv').addEventListener('click', () => setUiMode('advanced'));
+
+    for (const k of Object.keys(SCHEMA)) {
+      const el = $(k);
+      if (!el) continue;
+      const ev = el.type === 'range' || el.type === 'color' ? 'input' : 'change';
+      el.addEventListener(ev, () => { readInput(k, el); onSettingChange(k); });
+      if (el.type === 'range') el.addEventListener('input', refreshOutputs);
+    }
+    const sizeInput = (id, key) => $(id).addEventListener('change', () => {
+      const v = parseFloat($(id).value);
+      if (!isFinite(v) || v <= 0) { writeUI(); return; }
+      S[key] = U.clamp(U.toMm(v, S.unit), SCHEMA[key].min, SCHEMA[key].max);
+      if (PPN.frames.forcesSquare(S.frame)) { S.widthMm = S.heightMm = S[key]; }
+      fillDynamicSelects(); onSettingChange(key);
+    });
+    sizeInput('width', 'widthMm'); sizeInput('height', 'heightMm');
+    $('preset').addEventListener('change', () => {
+      const p = SIZE_PRESETS.find(([id]) => id === $('preset').value);
+      if (!p || !p[1]) return;
+      const landscape = S.widthMm > S.heightMm;
+      S.widthMm = landscape ? p[2] : p[1]; S.heightMm = landscape ? p[1] : p[2];
+      if (p[0] === 'mural' && S.unit !== 'm') S.unit = 'm';
+      if (PPN.frames.forcesSquare(S.frame)) S.heightMm = S.widthMm;
+      onSettingChange('widthMm');
+    });
+    $('btnSwap').addEventListener('click', () => { [S.widthMm, S.heightMm] = [S.heightMm, S.widthMm]; onSettingChange('widthMm'); });
+    $('btnRatio').addEventListener('click', () => {
+      if (!state.bmp) { msg(T('msg.noImage'), 'err'); return; }
+      S.heightMm = U.clamp(S.widthMm * state.imgH / state.imgW, 10, 50000);
+      if (PPN.frames.forcesSquare(S.frame)) S.frame = 'rect';
+      fillDynamicSelects(); onSettingChange('heightMm');
+    });
+    $('customPalette').addEventListener('input', () => { refreshInfo(); markOutdated(); });
+    $('paletteFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      try {
+        if (f.size > 512 * 1024) throw Object.assign(new Error('big'), { i18n: 'err.paletteTooBig' });
+        const list = PPN.palette.parsePalette(await f.text(), f.name);
+        $('customPalette').value = list.map((c) => (c.name ? `${c.hex} ${c.name}` : c.hex)).join('\n');
+        S.paletteMode = 'custom'; writeUI(); markOutdated(); msg(T('col.customCount', { n: list.length }), 'ok');
+      } catch (er) { msg(errText(er), 'err'); }
+    });
+    $('btnClearPicker').addEventListener('click', () => { state.picker = []; renderPicker(); markOutdated(); });
+
+    // image input: picker, drag & drop, paste
+    $('fileInput').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadImage(f); });
+    const drop = $('drop');
+    ['dragenter', 'dragover'].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach((ev) => document.addEventListener(ev, (e) => { e.preventDefault(); if (ev === 'drop' || e.target === document.documentElement) drop.classList.remove('over'); }));
+    document.addEventListener('drop', (e) => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) loadImage(f); });
+    document.addEventListener('paste', (e) => {
+      if (e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) return;
+      const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.type.startsWith('image/'));
+      if (item) { e.preventDefault(); loadImage(item.getAsFile()); }
+    });
+
+    // eyedropper on the original preview
+    $('origCanvas').addEventListener('click', (e) => {
+      if (!state.origComposed) return;
+      if (S.paletteMode !== 'picker') { msg(T('col.pickerOnly')); return; }
+      const c = $('origCanvas'), r = c.getBoundingClientRect();
+      const x = Math.floor((e.clientX - r.left) * c.width / r.width), y = Math.floor((e.clientY - r.top) * c.height / r.height);
+      const src = state.origComposed.canvas.getContext('2d').getImageData(U.clamp(x - 2, 0, c.width - 5), U.clamp(y - 2, 0, c.height - 5), 5, 5).data;
+      let rr = 0, gg = 0, bb = 0; for (let i = 0; i < src.length; i += 4) { rr += src[i]; gg += src[i + 1]; bb += src[i + 2]; }
+      const hex = U.hex([rr / 25, gg / 25, bb / 25]);
+      if (!state.picker.includes(hex) && state.picker.length < PPN.palette.MAX_COLORS) { state.picker.push(hex); renderPicker(); markOutdated(); }
+      msg(T('col.pickerAdded', { hex }), 'ok');
+    });
+
+    // tabs
+    document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => selectTab(tab.dataset.tab)));
+    ['vFill', 'vLines', 'vNumbers'].forEach((id) => $(id).addEventListener('change', renderPreview));
+    $('compare').addEventListener('input', applyCompare);
+
+    $('btnGenerate').addEventListener('click', generate);
+    $('btnCancel').addEventListener('click', () => { if (state.token) state.token.cancelled = true; });
+    document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); generate(); } });
+    document.querySelectorAll('.exp').forEach((b) => b.addEventListener('click', () => doExport(b.dataset.exp)));
+    $('btnSaveProject').addEventListener('click', saveProject);
+    $('projectFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) loadProject(f); });
+    $('btnPrint').addEventListener('click', printPoster);
+    $('btnUndo').addEventListener('click', undo);
+    $('btnPalToCustom').addEventListener('click', () => {
+      if (!state.result) return;
+      $('customPalette').value = rowsNow().map((r) => `${r.hex} ${r.number}`).join('\n');
+      S.paletteMode = 'custom'; writeUI(); msg(T('msg.copied'), 'ok');
+    });
+
+    // dialogs
+    const open = (id) => () => { const d = $(id); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); };
+    $('btnPrivacy').addEventListener('click', open('dlgPrivacy'));
+    $('btnCredits').addEventListener('click', open('dlgCredits'));
+    $('btnHelp').addEventListener('click', open('dlgHelp'));
+    document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+    document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+    $('btnForget').addEventListener('click', () => { U.storeClear(); msg(T('msg.forgot'), 'ok'); });
+    $('btnLang').addEventListener('click', () => setLang(I.lang === 'en' ? 'es' : 'en'));
+  }
+
+  // exposed for automated checks in the browser console (read-only helpers)
+  PPN.app = { state, settings: S, generate, doExport };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})(window.PPN = window.PPN || {});

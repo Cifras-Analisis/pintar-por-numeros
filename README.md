@@ -1,0 +1,77 @@
+# Pintar por números · Paint by numbers
+
+Convierte una foto en una plantilla de **pintar por números a tamaño real** (mm, cm, m o pulgadas), con hasta
+**150 colores**, 10 formas de cuadro y 11 formas de pieza. Exporta **SVG vectorial** para Inkscape, Illustrator,
+CorelDRAW, Affinity, LightBurn, Cricut o Silhouette.
+**Funciona 100 % en tu navegador y sin conexión: la foto nunca sale de tu equipo.**
+
+*Turns a photo into a **real-size paint-by-numbers template** with up to **150 colours**, 10 frame shapes and 11 piece
+shapes, exported as true-scale **SVG**. **Runs 100% in your browser, offline: your photo never leaves your device.***
+
+- **Usar en línea / Use online:** https://cifras-analisis.github.io/pintar-por-numeros/
+- **Usar sin conexión / Use offline:** descarga [`pintar-por-numeros.html`](pintar-por-numeros.html) y ábrelo con doble clic.
+  *Download `pintar-por-numeros.html` and double-click it.*
+
+## Funciones / Features
+
+| | |
+|---|---|
+| **Modos / Modes** | **Automático**: eliges tamaño, forma del cuadro, nº de colores y forma de pieza; el programa analiza la foto (luz, contraste, color, textura, bordes) y ajusta lo demás. **Avanzado**: todas las opciones, cada una con un icono ⓘ que explica qué cambia. |
+| **Tamaño / Size** | mm, cm, m, in · medidas habituales (20×30 … 100×150 cm, A4–A2, mural 2×3 m) · vertical/horizontal · ajustar a la proporción de la foto |
+| **Cuadro / Frame** | rectángulo, cuadrado, rectángulo redondeado, círculo, elipse, hexágono, octógono, arco, corazón, estrella · recortar o foto completa · zoom y encuadre |
+| **Colores / Colours** | 2–150 · paleta automática (k-means RGB/HSL/LAB), predefinida, tus pinturas (lista, `.gpl`, `.csv`, `.json`) o cuentagotas sobre la foto · numerar por superficie, tono o luminosidad |
+| **Piezas / Pieces** | zonas orgánicas (polígonos irregulares), celdas Voronoi, triángulos low-poly, cuadrados, ladrillos, triángulos equiláteros, hexágonos, rombos, octógonos + cuadrados, círculos en cuadrícula o en panal · unir piezas del mismo color · recortar al borde o solo piezas enteras |
+| **Exportar / Export** | SVG plantilla, en color, por capas (Inkscape), de corte/plóter · PNG con ppp · leyenda SVG/PNG · CSV · paleta `.gpl` · JSON |
+| **Extras** | estimación de pintura (ml por color) · póster por hojas A4/A3/A2/Carta con solape y marcas de corte (imprimir o PDF) · editar o unir colores con deshacer · guardar/abrir proyecto · español / inglés |
+
+Los SVG usan `width="400mm" height="500mm" viewBox="0 0 400 500"`: **1 unidad = 1 mm**, así que se abren a tamaño real.
+
+## Privacidad y seguridad / Privacy and security
+
+Sin APIs (ni públicas ni privadas), sin analíticas, sin CDN ni fuentes externas. Una CSP estricta (`connect-src 'none'`,
+scripts permitidos solo por hash) bloquea cualquier conexión. Los metadatos EXIF/GPS se eliminan.
+Detalles en [SECURITY.md](SECURITY.md).
+
+## Créditos / Credits
+
+El algoritmo de zonas orgánicas es un port a JavaScript de
+**[Paint by numbers generator](https://github.com/drakarah/paintbynumbersgenerator)** de **drake7707 / drakarah**
+(MIT), el repositorio de GitHub con más estrellas sobre este tema (434★ en noviembre de 2026). Sus cambios están
+documentados (M1–M5) en `src/js/pbn/pbn-core.js`, y `tools/` contiene los scripts que generan el port.
+También se usan **polylabel** (Mapbox, ISC), **rgb-lab** (Kevin Kwok, MIT), una respuesta de Stack Overflow
+(CC BY-SA), el relleno de Adam Milazzo y **d3-delaunay** (Observable/Mapbox, ISC, con Delaunator y robust-predicates).
+La idea del cuentagotas viene de **PBNify** (Daniel Munro, MIT). Licencias completas en
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+*The organic-regions algorithm is a JavaScript port of drakarah's Paint by numbers generator (MIT). All reused
+work and licences are listed in THIRD-PARTY-NOTICES.md.*
+
+## Qué ofrecen otras aplicaciones / What similar apps offer
+
+| Aplicación | Tipo | Opciones principales (según su web o tienda, 2026) |
+|---|---|---|
+| [Paint by numbers generator](https://github.com/drakarah/paintbynumbersgenerator) | Web, MIT | nº de colores, espacio de color, paleta restringida, tamaño mínimo y máximo de zonas, suavizado, SVG/PNG, % por color |
+| [PBNify](https://github.com/daniel-munro/pbnify) | Web, MIT | elegir colores en la foto, quitar colores, oscuridad del contorno, guardar relleno/contorno/paleta |
+| [Madegood Designs](https://madegooddesigns.com/tools/paint-by-numbers/) | Web | 2–48 colores, detalle, zona mínima, suavizar, tamaño de números y contorno, PDF Carta/A4/A3, SVG, PNG, CSV |
+| [Paint by Numbers Creator](https://apps.apple.com/us/app/id1044268277) | iPad | nº de colores, tamaño de números, PDF/SVG/PNG/JPG |
+| [Mystic Man PaintByNumbers](https://mysticmanproductions.pages.dev/en/paintbynumbers/) | macOS | tintas, área mínima, paleta objetivo, paletas de marcas (de pago), PDF con leyenda |
+| [PaintByNumbers Studio](https://alternativeto.net/software/paintbynumbers-studio/about/) | App | ajustar la paleta a tus pinturas |
+| [Low-poly](https://madegooddesigns.com/tools/low-poly-generator/) / [TriMeshImager](https://apps.apple.com/us/app/id961385818) | Web / app | nº de puntos, foco en bordes, triángulos/Voronoi/otras formas, SVG |
+
+## Desarrollo / Development
+
+```
+src/            código fuente (HTML, CSS, JS por módulos) · source
+build.py        crea pintar-por-numeros.html e index.html (un solo archivo, CSP por hash) · builds the single file
+tools/          regenera src/js/pbn/pbn-core.js desde el TypeScript original · regenerates the upstream port
+```
+
+```
+python build.py
+```
+
+Para regenerar el port: descarga `src/` del repositorio original (commit `8c717508`) y ejecuta
+`node tools/port-upstream.mjs <carpeta-src> src/js/pbn/pbn-core.js 8c717508` y luego
+`node tools/patch-upstream.mjs src/js/pbn/pbn-core.js` (Node ≥ 22.13, sin dependencias).
+
+Licencia / License: [MIT](LICENSE).

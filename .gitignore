@@ -1,0 +1,14 @@
+# local tooling and OS files
+.claude/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+desktop.ini
+# exports people may produce while testing
+pintar-por-numeros_*.svg
+pintar-por-numeros_*.png
+pintar-por-numeros_*.csv
+pintar-por-numeros_*.gpl
+pintar-por-numeros_*.json

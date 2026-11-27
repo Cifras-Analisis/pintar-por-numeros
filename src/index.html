@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!--CSP-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<!--/CSP-->
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Pintar por números · Paint by numbers</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3C8.8 3 3 8.4 3 15c0 5.5 4.4 9 9 9 1.7 0 2.4.9 2.4 2.2 0 1.8 1.2 2.8 3 2.8C24 29 29 23 29 15.5 29 8.6 23.2 3 16 3z' fill='%23c2410c'/%3E%3Ccircle cx='10' cy='13' r='2.2' fill='%23fff'/%3E%3Ccircle cx='15.5' cy='9' r='2.2' fill='%23fff'/%3E%3Ccircle cx='21.5' cy='11.5' r='2.2' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<a class="skip" href="#workspace" data-i18n="nav.skip">Saltar al resultado</a>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C8.8 3 3 8.4 3 15c0 5.5 4.4 9 9 9 1.7 0 2.4.9 2.4 2.2 0 1.8 1.2 2.8 3 2.8C24 29 29 23 29 15.5 29 8.6 23.2 3 16 3z" class="logo-body"/><circle cx="10" cy="13" r="2.2" class="logo-dot"/><circle cx="15.5" cy="9" r="2.2" class="logo-dot"/><circle cx="21.5" cy="11.5" r="2.2" class="logo-dot"/><text x="11.5" y="21.5" class="logo-num">7</text></svg>
+    <div>
+      <h1 data-i18n="app.title">Pintar por números</h1>
+      <p class="tagline" data-i18n="app.tagline">Tu foto convertida en una plantilla para pintar, a tamaño real.</p>
+    </div>
+  </div>
+  <nav class="topnav">
+    <span class="badge-local" data-i18n="app.local">100 % local · sin conexión</span>
+    <button type="button" id="btnLang" class="ghost" aria-label="Language">EN</button>
+    <button type="button" id="btnHelp" class="ghost" data-i18n="nav.help">Ayuda</button>
+    <button type="button" id="btnPrivacy" class="ghost" data-i18n="nav.privacy">Privacidad</button>
+    <button type="button" id="btnCredits" class="ghost" data-i18n="nav.credits">Créditos</button>
+  </nav>
+</header>
+
+<main class="layout">
+  <aside class="controls" id="controls">
+    <section class="card mode-card">
+      <div class="seg" role="group" aria-label="Modo">
+        <button type="button" class="seg-btn" id="modeAuto" aria-pressed="true" data-i18n="mode.auto">Automático</button>
+        <button type="button" class="seg-btn" id="modeAdv" aria-pressed="false" data-i18n="mode.adv">Avanzado</button>
+      </div>
+      <p class="muted small mode-help auto-only" data-i18n="mode.autoHelp">Elige tamaño, forma, colores y piezas; el resto lo decide el programa según tu foto.</p>
+      <p class="muted small mode-help adv-only" data-i18n="mode.advHelp">Todas las opciones a la vista. Pasa el ratón por ⓘ para ver qué cambia cada una.</p>
+    </section>
+    <section class="card">
+      <label class="drop" id="drop" for="fileInput">
+        <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif">
+        <span class="drop-title" data-i18n="img.drop">Arrastra una imagen, pégala o haz clic</span>
+        <span class="drop-sub" data-i18n="img.dropSub">PNG, JPG, WebP… La imagen no sale de tu equipo.</span>
+      </label>
+      <canvas id="thumb" class="thumb" hidden></canvas>
+      <p class="muted small" id="imgInfo"></p>
+    </section>
+
+    <details class="card" open>
+      <summary><span class="step"></span><span data-i18n="sec.size">Tamaño y forma del cuadro</span></summary>
+      <div class="grid2">
+        <label><span data-i18n="size.unit">Unidad</span>
+          <select id="unit"><option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option><option value="in">in</option></select></label>
+        <label><span data-i18n="size.preset">Medida habitual</span>
+          <select id="preset"></select></label>
+        <label><span data-i18n="size.width">Ancho</span><input type="number" id="width" min="0.01" step="any"></label>
+        <label><span data-i18n="size.height">Alto</span><input type="number" id="height" min="0.01" step="any"></label>
+      </div>
+      <div class="row">
+        <button type="button" id="btnSwap" class="small-btn" data-i18n="size.swap">⇄ Vertical / horizontal</button>
+        <button type="button" id="btnRatio" class="small-btn" data-i18n="size.ratio">Ajustar a la foto</button>
+      </div>
+      <p class="muted small" id="sizeInfo"></p>
+      <label><span data-i18n="frame.shape">Forma del cuadro</span>
+        <select id="frame"></select></label>
+      <div class="grid2">
+        <label class="opt-roundrect"><span data-i18n="frame.radius">Radio de esquinas %</span><input type="number" id="radius" min="0" max="100" step="1"></label>
+        <label class="opt-star"><span data-i18n="frame.starPoints">Puntas</span><input type="number" id="starPoints" min="3" max="24" step="1"></label>
+        <label class="opt-star"><span data-i18n="frame.starInner">Hueco interior %</span><input type="number" id="starInner" min="15" max="90" step="1"></label>
+      </div>
+      <div class="grid2 adv">
+        <label><span data-i18n="frame.fit">Encaje de la foto</span>
+          <select id="fit"><option value="cover" data-i18n="frame.cover">Recortar para llenar</option><option value="contain" data-i18n="frame.contain">Foto completa</option></select></label>
+        <label><span data-i18n="frame.bg">Fondo</span><input type="color" id="bg"></label>
+      </div>
+      <label class="range adv"><span data-i18n="frame.zoom">Zoom</span><input type="range" id="zoom" min="1" max="5" step="0.01"><output for="zoom"></output></label>
+      <label class="range adv"><span data-i18n="frame.panX">Mover ←→</span><input type="range" id="panX" min="-1" max="1" step="0.01"><output for="panX"></output></label>
+      <label class="range adv"><span data-i18n="frame.panY">Mover ↑↓</span><input type="range" id="panY" min="-1" max="1" step="0.01"><output for="panY"></output></label>
+    </details>
+
+    <details class="card adv">
+      <summary><span class="step"></span><span data-i18n="sec.adjust">Ajustes de la foto</span></summary>
+      <label class="range"><span data-i18n="adj.brightness">Brillo</span><input type="range" id="brightness" min="-100" max="100" step="1"><output for="brightness"></output></label>
+      <label class="range"><span data-i18n="adj.contrast">Contraste</span><input type="range" id="contrast" min="-100" max="100" step="1"><output for="contrast"></output></label>
+      <label class="range"><span data-i18n="adj.saturation">Saturación</span><input type="range" id="saturation" min="-100" max="100" step="1"><output for="saturation"></output></label>
+      <label class="range"><span data-i18n="adj.soften">Suavizar (menos detalles diminutos)</span><input type="range" id="soften" min="0" max="8" step="0.5"><output for="soften"></output></label>
+      <label class="range"><span data-i18n="adj.detail">Resolución de cálculo (px)</span><input type="range" id="detail" min="300" max="2500" step="50"><output for="detail"></output></label>
+      <p class="muted small" data-i18n="adj.detailHelp">Más resolución = bordes más finos, pero más lento.</p>
+    </details>
+
+    <details class="card" open>
+      <summary><span class="step"></span><span data-i18n="sec.colors">Colores</span></summary>
+      <label class="range"><span data-i18n="col.count">Número de colores (máx. 150)</span><input type="range" id="colors" min="2" max="150" step="1"><output for="colors"></output></label>
+      <label class="adv"><span data-i18n="col.mode">Paleta</span>
+        <select id="paletteMode">
+          <option value="auto" data-i18n="col.auto">Automática (desde la foto)</option>
+          <option value="preset" data-i18n="col.preset">Predefinida</option>
+          <option value="custom" data-i18n="col.custom">Mis colores (lista o archivo)</option>
+          <option value="picker" data-i18n="col.picker">Elegir en la foto (cuentagotas)</option>
+        </select></label>
+      <div class="mode-preset grid2 adv">
+        <label><span data-i18n="col.presetName">Predefinida</span><select id="preset2"></select></label>
+        <label class="opt-ramp"><span data-i18n="col.presetCount">Tonos</span><input type="number" id="presetCount" min="2" max="150" step="1"></label>
+      </div>
+      <div class="mode-custom adv">
+        <label><span data-i18n="col.customList">Un color por línea: #hex o R,G,B y nombre opcional</span>
+          <textarea id="customPalette" rows="5" spellcheck="false" placeholder="#c1121f Rojo&#10;#0077b6 Azul&#10;255,255,255 Blanco"></textarea></label>
+        <div class="row">
+          <label class="small-btn file-btn"><input type="file" id="paletteFile" accept=".gpl,.txt,.csv,.json,text/plain,application/json"><span data-i18n="col.import">Importar .gpl / .csv / .json</span></label>
+          <span class="muted small" id="customCount"></span>
+        </div>
+      </div>
+      <div class="mode-picker adv">
+        <p class="muted small" data-i18n="col.pickerHelp">Abre la pestaña «Original» y haz clic en la foto para añadir colores.</p>
+        <div class="chips" id="pickerChips"></div>
+        <button type="button" class="small-btn" id="btnClearPicker" data-i18n="col.clear">Vaciar</button>
+      </div>
+      <div class="mode-restricted adv">
+        <label><span data-i18n="col.matching">Cómo usar la paleta</span>
+          <select id="matching"><option value="kmeans" data-i18n="col.matchKmeans">Agrupar y luego buscar el más parecido</option><option value="direct" data-i18n="col.matchDirect">Cada zona al color más parecido</option></select></label>
+      </div>
+      <div class="grid2 adv">
+        <label><span data-i18n="col.space">Espacio de color</span>
+          <select id="colorSpace"><option value="lab">LAB (perceptual)</option><option value="rgb">RGB</option><option value="hsl">HSL</option></select></label>
+        <label><span data-i18n="col.sort">Numerar por</span>
+          <select id="sort"><option value="area" data-i18n="col.sortArea">Más superficie primero</option><option value="hue" data-i18n="col.sortHue">Tono</option><option value="light" data-i18n="col.sortLight">Claro a oscuro</option></select></label>
+        <label><span data-i18n="col.seed">Semilla (repetible)</span><input type="number" id="seed" min="1" max="999999" step="1"></label>
+      </div>
+    </details>
+
+    <details class="card" open>
+      <summary><span class="step"></span><span data-i18n="sec.shapes">Formas base</span></summary>
+      <label><span data-i18n="shape.type">Forma de las piezas</span>
+        <select id="shape"></select></label>
+      <div class="mode-tiles adv">
+        <label><span id="tileLabel" data-i18n="shape.size">Tamaño de pieza (mm)</span><input type="number" id="tileMm" min="0.5" max="2000" step="any"></label>
+        <p class="muted small" id="tileInfo"></p>
+        <label class="check mode-merge"><input type="checkbox" id="merge"><span data-i18n="shape.merge">Unir piezas vecinas del mismo color</span></label>
+        <div class="grid2">
+          <label class="mode-merge"><span data-i18n="shape.despeckle">Limpiar grupos menores de (piezas)</span><input type="number" id="despeckle" min="0" max="50" step="1"></label>
+          <label class="mode-edge"><span data-i18n="shape.edge">En el borde del cuadro</span>
+            <select id="edge"><option value="clip" data-i18n="shape.edgeClip">Recortar al borde</option><option value="whole" data-i18n="shape.edgeWhole">Solo piezas enteras</option></select></label>
+        </div>
+        <label class="range mode-seeds"><span data-i18n="shape.edgeFocus">Más piezas en los contornos</span><input type="range" id="edgeFocus" min="0" max="100" step="1"><output for="edgeFocus"></output></label>
+        <label class="range mode-voronoi"><span data-i18n="shape.relax">Regularidad de las celdas</span><input type="range" id="relax" min="0" max="5" step="1"><output for="relax"></output></label>
+      </div>
+      <div class="mode-organic adv">
+        <div class="grid2">
+          <label><span data-i18n="org.minRegion">Zona más pequeña (Ø mm)</span><input type="number" id="minRegionMm" min="0.5" max="500" step="any"></label>
+          <label><span data-i18n="org.maxRegions">Máx. zonas (0 = sin límite)</span><input type="number" id="maxRegions" min="0" max="50000" step="1"></label>
+        </div>
+        <label class="range"><span data-i18n="org.smoothing">Suavizado de bordes</span><input type="range" id="smoothing" min="0" max="6" step="1"><output for="smoothing"></output></label>
+        <label class="range"><span data-i18n="org.cleanup">Limpieza de franjas finas (pasadas)</span><input type="range" id="cleanupRuns" min="0" max="6" step="1"><output for="cleanupRuns"></output></label>
+        <label class="check"><input type="checkbox" id="largeToSmall"><span data-i18n="org.largeToSmall">Eliminar de grande a pequeño (más fiel, más lento)</span></label>
+      </div>
+    </details>
+
+    <details class="card adv">
+      <summary><span class="step"></span><span data-i18n="sec.lines">Números y líneas</span></summary>
+      <label class="check"><input type="checkbox" id="showNumbers"><span data-i18n="ln.numbers">Mostrar números</span></label>
+      <div class="grid2">
+        <label><span data-i18n="ln.minFont">Número mín. (mm)</span><input type="number" id="minFont" min="0.5" max="200" step="any"></label>
+        <label><span data-i18n="ln.maxFont">Número máx. (mm)</span><input type="number" id="maxFont" min="1" max="500" step="any"></label>
+        <label><span data-i18n="ln.labelColor">Color de los números</span><input type="color" id="labelColor"></label>
+        <label><span data-i18n="ln.lineColor">Color de las líneas</span><input type="color" id="lineColor"></label>
+        <label><span data-i18n="ln.lineWidth">Grosor de línea (mm)</span><input type="number" id="lineWidth" min="0.02" max="10" step="any"></label>
+        <label><span data-i18n="ln.frameWidth">Grosor del marco (mm)</span><input type="number" id="frameWidth" min="0.05" max="10" step="any"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="frameLine"><span data-i18n="ln.frameLine">Dibujar el contorno del cuadro</span></label>
+      <label class="check"><input type="checkbox" id="autoContrast"><span data-i18n="ln.autoContrast">Números en blanco/negro sobre la vista en color</span></label>
+    </details>
+
+    <details class="card adv">
+      <summary><span class="step"></span><span data-i18n="sec.paint">Pintura</span></summary>
+      <div class="grid2">
+        <label><span data-i18n="pt.coverage">Consumo (ml por m²)</span><input type="number" id="coverage" min="10" max="1000" step="any"></label>
+        <label><span data-i18n="pt.coats">Capas</span><input type="number" id="coats" min="1" max="10" step="1"></label>
+        <label><span data-i18n="pt.margin">Margen extra %</span><input type="number" id="margin" min="0" max="100" step="1"></label>
+      </div>
+      <p class="muted small" data-i18n="pt.help">Acrílico típico: 80–125 ml/m² por capa. Comprueba el dato de tu pintura.</p>
+    </details>
+
+    <section class="card auto-only" id="autoCard">
+      <h3 class="auto-title" data-i18n="auto.title">Ajustes elegidos para tu foto</h3>
+      <ul class="auto-list" id="autoSummary"><li class="muted" data-i18n="auto.waiting">Carga una foto para analizarla.</li></ul>
+      <button type="button" class="small-btn" id="btnToAdv" data-i18n="auto.edit">Ver y cambiar en modo avanzado</button>
+    </section>
+
+    <div class="actions">
+      <button type="button" id="btnGenerate" class="primary" data-i18n="act.generate">Generar</button>
+      <button type="button" id="btnCancel" class="ghost" data-i18n="act.cancel" disabled>Cancelar</button>
+    </div>
+    <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div><span id="progressText"></span></div>
+    <p id="msg" class="msg" role="status" aria-live="polite"></p>
+  </aside>
+
+  <section class="workspace" id="workspace">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" class="tab" data-tab="result" aria-selected="true" data-i18n="tab.result">Resultado</button>
+      <button type="button" role="tab" class="tab" data-tab="original" aria-selected="false" data-i18n="tab.original">Original</button>
+      <button type="button" role="tab" class="tab" data-tab="palette" aria-selected="false" data-i18n="tab.palette">Paleta</button>
+      <button type="button" role="tab" class="tab" data-tab="export" aria-selected="false" data-i18n="tab.export">Exportar</button>
+      <button type="button" role="tab" class="tab" data-tab="poster" aria-selected="false" data-i18n="tab.poster">Póster</button>
+    </div>
+
+    <div class="tabpanel" id="tab-result" role="tabpanel">
+      <div class="toolbar">
+        <label class="check"><input type="checkbox" id="vFill" checked><span data-i18n="view.fill">Color</span></label>
+        <label class="check"><input type="checkbox" id="vLines" checked><span data-i18n="view.lines">Líneas</span></label>
+        <label class="check"><input type="checkbox" id="vNumbers" checked><span data-i18n="view.numbers">Números</span></label>
+        <label class="range compare"><span data-i18n="view.compare">Comparar con la foto</span><input type="range" id="compare" min="0" max="100" step="1" value="0"></label>
+        <span class="spacer"></span>
+        <button type="button" class="icon-btn" id="zoomOut" aria-label="−">−</button>
+        <button type="button" class="icon-btn" id="zoomFit" data-i18n="view.fit">Ajustar</button>
+        <button type="button" class="icon-btn" id="zoomIn" aria-label="+">+</button>
+      </div>
+      <div class="viewport" id="viewport">
+        <div class="empty" id="emptyState">
+          <p class="empty-title" data-i18n="empty.title">Carga una foto y pulsa «Generar»</p>
+          <p class="muted" data-i18n="empty.sub">Todo se calcula en tu navegador. Puedes desconectar internet.</p>
+        </div>
+        <div class="stage" id="stage" hidden>
+          <canvas id="cmpCanvas"></canvas>
+          <div id="svgHost"></div>
+        </div>
+      </div>
+      <div class="stats" id="stats"></div>
+    </div>
+
+    <div class="tabpanel" id="tab-original" role="tabpanel" hidden>
+      <p class="muted small" data-i18n="orig.help">Así se encaja la foto en el cuadro. En modo «cuentagotas», haz clic para añadir colores.</p>
+      <div class="viewport plain"><canvas id="origCanvas"></canvas></div>
+    </div>
+
+    <div class="tabpanel" id="tab-palette" role="tabpanel" hidden>
+      <div class="toolbar">
+        <button type="button" class="small-btn" id="btnUndo" data-i18n="pal.undo" disabled>Deshacer</button>
+        <button type="button" class="small-btn" id="btnPalToCustom" data-i18n="pal.toCustom">Usar como «Mis colores»</button>
+        <span class="muted small" id="palSummary"></span>
+      </div>
+      <p class="muted small" data-i18n="pal.help">Cambia un color con su muestra. «Unir con» junta dos colores y vuelve a calcular las zonas.</p>
+      <div class="table-wrap">
+        <table class="paltable">
+          <thead><tr>
+            <th data-i18n="legend.no">Nº</th><th data-i18n="legend.color">Color</th><th>HEX</th><th class="hide-sm">RGB</th>
+            <th data-i18n="legend.area">Superficie</th><th>%</th><th class="hide-sm" data-i18n="legend.regions">Zonas</th><th>ml</th><th data-i18n="pal.merge">Unir con</th>
+          </tr></thead>
+          <tbody id="palBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="tabpanel" id="tab-export" role="tabpanel" hidden>
+      <p class="muted small" data-i18n="exp.help">Los SVG están a tamaño real (1 unidad = 1 mm): ábrelos en Inkscape, Illustrator, CorelDRAW, Affinity, LightBurn, Cricut o Silhouette.</p>
+      <div class="export-grid">
+        <div class="ex-card"><h3 data-i18n="exp.svgTitle">SVG vectorial</h3>
+          <button type="button" class="exp" data-exp="svg-template" data-i18n="exp.template">Plantilla (líneas + números)</button>
+          <button type="button" class="exp" data-exp="svg-colored" data-i18n="exp.colored">Vista en color</button>
+          <button type="button" class="exp" data-exp="svg-layered" data-i18n="exp.layered">Por capas (todo)</button>
+          <button type="button" class="exp" data-exp="svg-cut" data-i18n="exp.cut">Corte / plóter (solo líneas)</button>
+          <label class="check"><input type="checkbox" id="legendInSvg"><span data-i18n="exp.legendInSvg">Añadir leyenda debajo del dibujo</span></label>
+          <label><span data-i18n="exp.cutColor">Color de corte</span><input type="color" id="cutColor"></label>
+        </div>
+        <div class="ex-card"><h3 data-i18n="exp.pngTitle">Imagen PNG</h3>
+          <label><span data-i18n="exp.dpi">Resolución (ppp)</span><select id="pngDpi"><option>72</option><option>100</option><option>150</option><option>200</option><option>300</option><option>600</option></select></label>
+          <button type="button" class="exp" data-exp="png-template" data-i18n="exp.pngTemplate">PNG plantilla</button>
+          <button type="button" class="exp" data-exp="png-colored" data-i18n="exp.pngColored">PNG en color</button>
+          <p class="muted small" id="pngInfo"></p>
+        </div>
+        <div class="ex-card"><h3 data-i18n="exp.palTitle">Paleta y leyenda</h3>
+          <button type="button" class="exp" data-exp="legend-svg" data-i18n="exp.legendSvg">Leyenda SVG (A4)</button>
+          <button type="button" class="exp" data-exp="legend-png" data-i18n="exp.legendPng">Leyenda PNG</button>
+          <button type="button" class="exp" data-exp="csv" data-i18n="exp.csv">Tabla CSV (Excel)</button>
+          <button type="button" class="exp" data-exp="gpl" data-i18n="exp.gpl">Paleta GIMP/Inkscape (.gpl)</button>
+          <button type="button" class="exp" data-exp="json" data-i18n="exp.json">Paleta JSON</button>
+        </div>
+        <div class="ex-card"><h3 data-i18n="exp.projTitle">Proyecto</h3>
+          <label class="check"><input type="checkbox" id="projImage"><span data-i18n="exp.projImage">Incluir la foto (sin metadatos)</span></label>
+          <button type="button" id="btnSaveProject" data-i18n="exp.save">Guardar proyecto (.json)</button>
+          <label class="file-btn button-like"><input type="file" id="projectFile" accept=".json,application/json"><span data-i18n="exp.load">Abrir proyecto…</span></label>
+          <p class="muted small" data-i18n="exp.projHelp">El archivo se guarda solo en tu equipo.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpanel" id="tab-poster" role="tabpanel" hidden>
+      <p class="muted small" data-i18n="pos.help">Divide el diseño en hojas para imprimir y unir. Imprime o guarda como PDF desde el diálogo del navegador.</p>
+      <div class="grid4">
+        <label><span data-i18n="pos.paper">Papel</span><select id="posterPaper"><option>A4</option><option>A3</option><option>A2</option><option>Letter</option><option>Legal</option><option>Tabloid</option></select></label>
+        <label><span data-i18n="pos.orient">Orientación</span><select id="posterOrient"><option value="portrait" data-i18n="pos.portrait">Vertical</option><option value="landscape" data-i18n="pos.landscape">Horizontal</option></select></label>
+        <label><span data-i18n="pos.margin">Margen (mm)</span><input type="number" id="posterMargin" min="0" max="50" step="any"></label>
+        <label><span data-i18n="pos.overlap">Solape para pegar (mm)</span><input type="number" id="posterOverlap" min="0" max="50" step="any"></label>
+        <label><span data-i18n="pos.content">Contenido</span><select id="posterContent"><option value="template" data-i18n="pos.template">Plantilla</option><option value="colored" data-i18n="pos.colored">En color</option></select></label>
+      </div>
+      <p id="posterInfo" class="small"></p>
+      <div class="poster-host" id="posterHost"></div>
+      <button type="button" class="primary" id="btnPrint" data-i18n="pos.print">Imprimir / PDF</button>
+    </div>
+  </section>
+</main>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<div id="printArea" class="print-area" aria-hidden="true"></div>
+
+<dialog id="dlgPrivacy" class="dlg">
+  <div class="dlg-head"><h2 data-i18n="priv.title">Privacidad y seguridad</h2><button type="button" class="ghost" data-close aria-label="×">×</button></div>
+  <ul class="dlg-list">
+    <li data-i18n="priv.1">Todo el proceso ocurre en tu navegador. Tu foto nunca se sube a ningún servidor.</li>
+    <li data-i18n="priv.2">La página no usa ninguna API, ni pública ni privada: ni servicios de IA, ni analíticas, ni fuentes externas, ni CDN.</li>
+    <li data-i18n="priv.3">Una política de seguridad (CSP) bloquea cualquier conexión de red desde la página (connect-src 'none'), incluso si se abre desde internet.</li>
+    <li data-i18n="priv.4">Funciona sin conexión: descarga el archivo HTML y ábrelo con doble clic.</li>
+    <li data-i18n="priv.5">Las exportaciones y proyectos se crean en tu equipo y se descargan directamente. La foto se redibuja, así que se eliminan los metadatos EXIF/GPS.</li>
+    <li data-i18n="priv.6">Sin cookies. Solo se recuerdan el idioma y el modo en este navegador.</li>
+  </ul>
+  <button type="button" class="small-btn" id="btnForget" data-i18n="priv.forget">Olvidar preferencias guardadas</button>
+</dialog>
+
+<dialog id="dlgCredits" class="dlg">
+  <div class="dlg-head"><h2 data-i18n="cred.title">Créditos y licencias</h2><button type="button" class="ghost" data-close aria-label="×">×</button></div>
+  <p class="small" data-i18n="cred.intro">Esta herramienta se apoya en el trabajo de otras personas. Gracias a:</p>
+  <div id="creditsList"></div>
+  <p class="small muted" data-i18n="cred.outro">Los textos completos de las licencias están en THIRD-PARTY-NOTICES.md del repositorio.</p>
+</dialog>
+
+<dialog id="dlgHelp" class="dlg wide">
+  <div class="dlg-head"><h2 data-i18n="help.title">Cómo usarlo</h2><button type="button" class="ghost" data-close aria-label="×">×</button></div>
+  <ol class="dlg-list">
+    <li data-i18n="help.1">Carga una foto (arrastrar, pegar o elegir archivo).</li>
+    <li data-i18n="help.2">Elige el tamaño real (mm, cm, m o pulgadas) y la forma del cuadro.</li>
+    <li data-i18n="help.3">Elige cuántos colores (hasta 150) y de dónde salen: automáticos, una paleta predefinida, tus pinturas o los que elijas en la foto.</li>
+    <li data-i18n="help.4">Elige la forma de las piezas: zonas orgánicas, celdas de Voronoi, triángulos, cuadrados, hexágonos, círculos…</li>
+    <li data-i18n="help.5">Pulsa «Generar», revisa la paleta y exporta SVG, PNG, leyenda o el póster por hojas.</li>
+  </ol>
+  <h3 data-i18n="help.cmpTitle">Qué ofrecen otras aplicaciones parecidas</h3>
+  <div class="table-wrap"><table class="cmp" id="cmpTable"></table></div>
+</dialog>
+
+<script src="js/vendor/d3-delaunay.min.js"></script>
+<script src="js/pbn/pbn-core.js"></script>
+<script src="js/util.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/frames.js"></script>
+<script src="js/palette.js"></script>
+<script src="js/pipeline-organic.js"></script>
+<script src="js/tilings.js"></script>
+<script src="js/render.js"></script>
+<script src="js/imageprep.js"></script>
+<script src="js/poster.js"></script>
+<script src="js/project.js"></script>
+<script src="js/autotune.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
