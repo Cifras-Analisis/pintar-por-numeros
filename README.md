@@ -16,7 +16,7 @@ shapes, exported as true-scale **SVG**. **Runs 100% in your browser, offline: yo
 
 | | |
 |---|---|
-| **Modos / Modes** | **Automático**: eliges tamaño, forma del cuadro, nº de colores y forma de pieza; el programa analiza la foto (luz, contraste, color, textura, bordes) y ajusta lo demás. **Avanzado**: todas las opciones, cada una con un icono ⓘ que explica qué cambia. |
+| **Modos / Modes** | **Automático**: eliges tamaño, forma del cuadro, nº de colores y forma de pieza; el programa analiza la foto (luz, contraste, color, textura, bordes) y ajusta lo demás. **Personalizado**: todas las opciones, cada una con un icono ⓘ que explica qué cambia. El resultado se actualiza al cambiar opciones y se puede comparar con la foto arrastrando una línea. |
 | **Tamaño / Size** | mm, cm, m, in · medidas habituales (20×30 … 100×150 cm, A4–A2, mural 2×3 m) · vertical/horizontal · ajustar a la proporción de la foto |
 | **Cuadro / Frame** | rectángulo, cuadrado, rectángulo redondeado, círculo, elipse, hexágono, octógono, arco, corazón, estrella · recortar o foto completa · zoom y encuadre |
 | **Colores / Colours** | 2–150 · paleta automática (k-means RGB/HSL/LAB), predefinida, tus pinturas (lista, `.gpl`, `.csv`, `.json`) o cuentagotas sobre la foto · numerar por superficie, tono o luminosidad |

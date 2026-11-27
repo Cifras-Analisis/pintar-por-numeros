@@ -33,14 +33,6 @@
 
 <main class="layout">
   <aside class="controls" id="controls">
-    <section class="card mode-card">
-      <div class="seg" role="group" aria-label="Modo">
-        <button type="button" class="seg-btn" id="modeAuto" aria-pressed="true" data-i18n="mode.auto">Automático</button>
-        <button type="button" class="seg-btn" id="modeAdv" aria-pressed="false" data-i18n="mode.adv">Avanzado</button>
-      </div>
-      <p class="muted small mode-help auto-only" data-i18n="mode.autoHelp">Elige tamaño, forma, colores y piezas; el resto lo decide el programa según tu foto.</p>
-      <p class="muted small mode-help adv-only" data-i18n="mode.advHelp">Todas las opciones a la vista. Pasa el ratón por ⓘ para ver qué cambia cada una.</p>
-    </section>
     <section class="card">
       <label class="drop" id="drop" for="fileInput">
         <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif">
@@ -49,6 +41,22 @@
       </label>
       <canvas id="thumb" class="thumb" hidden></canvas>
       <p class="muted small" id="imgInfo"></p>
+    </section>
+
+    <section class="card mode-card">
+      <h2 class="mode-title" data-i18n="mode.title">¿Cómo quieres crear tu cuadro?</h2>
+      <div class="mode-options" role="radiogroup" aria-label="Modo">
+        <button type="button" class="mode-opt" id="modeAuto" role="radio" aria-checked="true">
+          <svg class="mode-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 15 9m-2-2 4 4M14 4v3m-1.5-1.5h3M20 9v2m-1-1h2M8 3v2M7 4h2" /></svg>
+          <span class="mode-name" data-i18n="mode.auto">Automático</span>
+          <span class="mode-desc" data-i18n="mode.autoDesc">Tú eliges tamaño, forma, colores y piezas. El resto se ajusta solo según tu foto.</span>
+        </button>
+        <button type="button" class="mode-opt" id="modeAdv" role="radio" aria-checked="false">
+          <svg class="mode-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0M16 4v4M10 10v4M18 16v4" /></svg>
+          <span class="mode-name" data-i18n="mode.adv">Personalizado</span>
+          <span class="mode-desc" data-i18n="mode.advDesc">Todas las opciones a tu medida, cada una con su ⓘ explicativo.</span>
+        </button>
+      </div>
     </section>
 
     <details class="card" open>
@@ -188,13 +196,14 @@
     <section class="card auto-only" id="autoCard">
       <h3 class="auto-title" data-i18n="auto.title">Ajustes elegidos para tu foto</h3>
       <ul class="auto-list" id="autoSummary"><li class="muted" data-i18n="auto.waiting">Carga una foto para analizarla.</li></ul>
-      <button type="button" class="small-btn" id="btnToAdv" data-i18n="auto.edit">Ver y cambiar en modo avanzado</button>
+      <button type="button" class="small-btn" id="btnToAdv" data-i18n="auto.edit">Ver y cambiar en modo personalizado</button>
     </section>
 
     <div class="actions">
       <button type="button" id="btnGenerate" class="primary" data-i18n="act.generate">Generar</button>
       <button type="button" id="btnCancel" class="ghost" data-i18n="act.cancel" disabled>Cancelar</button>
     </div>
+    <label class="check live-check"><input type="checkbox" id="liveUpdate"><span data-i18n="live.label">Actualizar el resultado al cambiar opciones</span></label>
     <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div><span id="progressText"></span></div>
     <p id="msg" class="msg" role="status" aria-live="polite"></p>
   </aside>
@@ -213,7 +222,7 @@
         <label class="check"><input type="checkbox" id="vFill" checked><span data-i18n="view.fill">Color</span></label>
         <label class="check"><input type="checkbox" id="vLines" checked><span data-i18n="view.lines">Líneas</span></label>
         <label class="check"><input type="checkbox" id="vNumbers" checked><span data-i18n="view.numbers">Números</span></label>
-        <label class="range compare"><span data-i18n="view.compare">Comparar con la foto</span><input type="range" id="compare" min="0" max="100" step="1" value="0"></label>
+        <button type="button" class="small-btn cmp-toggle" id="btnCompare" aria-pressed="false" data-i18n="view.compareBtn">⇆ Comparar con la foto</button>
         <span class="spacer"></span>
         <button type="button" class="icon-btn" id="zoomOut" aria-label="−">−</button>
         <button type="button" class="icon-btn" id="zoomFit" data-i18n="view.fit">Ajustar</button>
@@ -227,6 +236,11 @@
         <div class="stage" id="stage" hidden>
           <canvas id="cmpCanvas"></canvas>
           <div id="svgHost"></div>
+        </div>
+        <div class="cmp-ui" id="cmpUi" hidden>
+          <div class="cmp-line" id="cmpLine"><button type="button" class="cmp-handle" id="cmpHandle" aria-label="⇆">⇆</button></div>
+          <span class="cmp-tag cmp-left" data-i18n="cmp.photo">Foto</span>
+          <span class="cmp-tag cmp-right" data-i18n="cmp.result">Resultado</span>
         </div>
       </div>
       <div class="stats" id="stats"></div>

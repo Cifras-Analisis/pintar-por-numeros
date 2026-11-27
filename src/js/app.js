@@ -13,7 +13,7 @@
   // ------------------------------------------------------------------ settings schema (also used to validate projects)
   const SHAPES = ['organic'].concat(PPN.tiles.SHAPES);
   const SCHEMA = {
-    uiMode: { t: 'enum', v: ['auto', 'advanced'], d: 'auto' },
+    uiMode: { t: 'enum', v: ['auto', 'advanced'], d: 'auto' }, liveUpdate: { t: 'bool', d: true },
     unit: { t: 'enum', v: ['mm', 'cm', 'm', 'in'], d: 'cm' },
     widthMm: { t: 'num', min: 10, max: 50000, d: 400 }, heightMm: { t: 'num', min: 10, max: 50000, d: 500 },
     frame: { t: 'enum', v: PPN.frames.SHAPES, d: 'rect' },
@@ -184,7 +184,7 @@
     state.bmp = bmp; state.imgW = bmp.width; state.imgH = bmp.height;
     // a new photo invalidates the previous design
     state.result = null; state.numbering = null; state.history = []; state.outdated = false; state.composed = null;
-    $('compare').value = '0';
+    state.cmpOn = false; applyCompare();
     $('imgInfo').textContent = T('img.loaded', { w: bmp.width, h: bmp.height });
     $('drop').querySelector('.drop-title').textContent = T('img.change');
     drawThumb();
@@ -268,17 +268,17 @@
     S.uiMode = mode === 'advanced' ? 'advanced' : 'auto';
     U.storeSet('ppn.mode', S.uiMode);
     document.body.classList.toggle('ui-auto', S.uiMode === 'auto');
-    $('modeAuto').setAttribute('aria-pressed', String(S.uiMode === 'auto'));
-    $('modeAdv').setAttribute('aria-pressed', String(S.uiMode === 'advanced'));
+    $('modeAuto').setAttribute('aria-checked', String(S.uiMode === 'auto'));
+    $('modeAdv').setAttribute('aria-checked', String(S.uiMode === 'advanced'));
     if (S.uiMode === 'auto') { applyAuto(); updateOriginal(); }
   }
 
   // ------------------------------------------------------------------ (i) info icons + tooltip
-  const TIP_IDS = ['modeAuto', 'modeAdv', 'unit', 'preset', 'width', 'height', 'btnSwap', 'btnRatio', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'bg', 'zoom', 'panX', 'panY',
+  const TIP_IDS = ['unit', 'preset', 'width', 'height', 'btnSwap', 'btnRatio', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'bg', 'zoom', 'panX', 'panY',
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'compare'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -323,11 +323,13 @@
   }
 
   // ------------------------------------------------------------------ generation
-  async function generate() {
-    if (state.busy) return;
+  async function generate(live) {
+    live = live === true;
+    if (state.busy) { if (live) { state.pendingRegen = true; if (state.token) state.token.cancelled = true; } return; }
     if (!state.bmp) { msg(T('msg.noImage'), 'err'); return; }
     if (S.uiMode === 'auto') applyAuto();
-    setBusy(true); msg('');
+    const prev = state.result;
+    setBusy(true); msg(live ? T('msg.updating') : '');
     const token = state.token = new U.CancelToken();
     const t0 = performance.now();
     try {
@@ -355,12 +357,16 @@
       state.result = result; state.history = []; state.outdated = false;
       renumber();
       drawCompare();
-      fitView();
+      // keep the user's zoom while updating live, unless the size changed
+      if (!live || !prev || prev.W !== result.W || prev.H !== result.H) fitView();
       renderAll();
       msg(T('msg.done', { s: I.num(result.ms / 1000, 1), r: I.num(result.regions.length), c: result.colors.length }), 'ok');
     } catch (e) {
-      if (e && e.cancelled) msg(T('msg.cancelled')); else { console.error(e); msg(errText(e), 'err'); }
-    } finally { setBusy(false); }
+      if (e && e.cancelled) { if (!state.pendingRegen) msg(T('msg.cancelled')); } else { console.error(e); msg(errText(e), 'err'); }
+    } finally {
+      setBusy(false);
+      if (state.pendingRegen) { state.pendingRegen = false; setTimeout(() => generate(true), 0); }
+    }
   }
   function renumber() {
     const r = state.result;
@@ -368,7 +374,17 @@
     for (const g of r.regions) areas[g.c] += g.area;
     state.numbering = PPN.palette.numbering(r.colors, areas, S.sort);
   }
-  function markOutdated() { if (state.result && !state.busy) { state.outdated = true; msg(T('msg.outdated')); } }
+  let liveTimer = 0;
+  /** A setting that changes the design was edited: recompute live, or tell the user to press Generate. */
+  function markOutdated() {
+    if (!state.result) return;
+    if (S.liveUpdate) {
+      clearTimeout(liveTimer);
+      liveTimer = setTimeout(() => generate(true), 650);
+      return;
+    }
+    if (!state.busy) { state.outdated = true; msg(T('msg.outdated')); }
+  }
 
   // ------------------------------------------------------------------ rendering
   function styleOpts(extra) {
@@ -403,7 +419,43 @@
     c.width = comp.canvas.width; c.height = comp.canvas.height;
     c.getContext('2d').drawImage(comp.canvas, 0, 0);
   }
-  function applyCompare() { const v = +$('compare').value; $('svgHost').style.clipPath = v > 0 ? `inset(0 0 0 ${v}%)` : ''; }
+  /** Before/after view: photo on the left of the divider, result on the right. */
+  function applyCompare() {
+    const on = state.cmpOn && !!state.result;
+    $('svgHost').style.clipPath = on ? `inset(0 0 0 ${state.cmpPos}%)` : '';
+    $('btnCompare').setAttribute('aria-pressed', String(on));
+    $('cmpUi').hidden = !on;
+    positionCmpUi();
+  }
+  function positionCmpUi() {
+    const ui = $('cmpUi');
+    if (ui.hidden) return;
+    const vr = $('viewport').getBoundingClientRect(), sr = $('stage').getBoundingClientRect();
+    ui.style.left = (sr.left - vr.left) + 'px'; ui.style.top = (sr.top - vr.top) + 'px';
+    ui.style.width = sr.width + 'px'; ui.style.height = sr.height + 'px';
+    $('cmpLine').style.left = state.cmpPos + '%';
+  }
+  function initCompare() {
+    state.cmpOn = false; state.cmpPos = 50;
+    $('btnCompare').addEventListener('click', () => {
+      if (!state.result) { msg(T('msg.needResult'), 'err'); return; }
+      state.cmpOn = !state.cmpOn; applyCompare();
+    });
+    const h = $('cmpHandle');
+    let dragging = false;
+    const move = (e) => {
+      const sr = $('stage').getBoundingClientRect();
+      state.cmpPos = U.clamp(((e.clientX - sr.left) / sr.width) * 100, 0, 100);
+      applyCompare();
+    };
+    h.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); dragging = true; h.setPointerCapture(e.pointerId); });
+    h.addEventListener('pointermove', (e) => { if (dragging) { e.stopPropagation(); move(e); } });
+    const stop = (e) => { dragging = false; try { h.releasePointerCapture(e.pointerId); } catch (er) { /* ignore */ } };
+    h.addEventListener('pointerup', stop); h.addEventListener('pointercancel', stop);
+    h.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); state.cmpPos = U.clamp(state.cmpPos + (e.key === 'ArrowLeft' ? -5 : 5), 0, 100); applyCompare(); }
+    });
+  }
   function renderStats() {
     const r = state.result, box = $('stats');
     if (!r) { box.replaceChildren(); return; }
@@ -486,7 +538,7 @@
     state.view.k = 1; state.view.x = (vp.clientWidth - r.W * base) / 2; state.view.y = (vp.clientHeight - r.H * base) / 2;
     applyView();
   }
-  function applyView() { $('stage').style.transform = `translate(${state.view.x}px, ${state.view.y}px) scale(${state.view.k})`; }
+  function applyView() { $('stage').style.transform = `translate(${state.view.x}px, ${state.view.y}px) scale(${state.view.k})`; positionCmpUi(); }
   function zoomAt(f, cx, cy) {
     const v = state.view, k2 = U.clamp(v.k * f, 0.2, 40);
     v.x = cx - (cx - v.x) * (k2 / v.k); v.y = cy - (cy - v.y) * (k2 / v.k); v.k = k2; applyView();
@@ -662,13 +714,14 @@
     if (GEOMETRY_KEYS.has(k)) { if (['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften'].includes(k)) updateOriginal(); markOutdated(); }
     if (STYLE_KEYS.has(k) && state.result) queuePreview();
     if (['coverage', 'coats', 'margin'].includes(k) && state.result) { renderPalette(); renderStats(); }
+    if (k === 'liveUpdate' && S.liveUpdate && state.outdated) markOutdated();
   }
   function init() {
     I.set(U.storeGet('ppn.lang') || 'es');
     I.apply(document);
     $('btnLang').textContent = I.lang === 'en' ? 'ES' : 'EN';
     fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); initViewport(); renderPicker();
-    initTips();
+    initTips(); initCompare();
     setUiMode(U.storeGet('ppn.mode') || 'auto');
     $('modeAuto').addEventListener('click', () => setUiMode('auto'));
     $('modeAdv').addEventListener('click', () => setUiMode('advanced'));
@@ -746,7 +799,6 @@
     // tabs
     document.querySelectorAll('.tab').forEach((tab) => tab.addEventListener('click', () => selectTab(tab.dataset.tab)));
     ['vFill', 'vLines', 'vNumbers'].forEach((id) => $(id).addEventListener('change', renderPreview));
-    $('compare').addEventListener('input', applyCompare);
 
     $('btnGenerate').addEventListener('click', generate);
     $('btnCancel').addEventListener('click', () => { if (state.token) state.token.cancelled = true; });

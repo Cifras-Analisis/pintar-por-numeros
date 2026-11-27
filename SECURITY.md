@@ -12,7 +12,7 @@
   refuses any `fetch`, XHR, WebSocket or beacon, even when the page is opened from GitHub Pages.
 - **Offline.** `pintar-por-numeros.html` is a single file with everything inlined; it works with no connection.
 - **No server-side storage.** Exports and projects are created as local Blobs and downloaded; object URLs are revoked.
-  No cookies. `localStorage` keeps only the interface language and mode (automatic/advanced), and the Privacy panel
+  No cookies. `localStorage` keeps only the interface language and mode (automatic/custom), and the Privacy panel
   can erase them.
 - **Metadata stripped.** The photo is redrawn on a canvas, so EXIF/GPS metadata never reaches exports or saved projects.
 
