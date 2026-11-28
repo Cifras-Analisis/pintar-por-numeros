@@ -103,6 +103,9 @@ public class MainActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setJavaScriptCanOpenWindowsAutomatically(false);
         s.setMediaPlaybackRequiresUserGesture(true);
+        // while Android's Save, Print or file windows are in front the app is in the background: keep the page's process
+        // important so the system does not close it (and lose the design) to free memory
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.addJavascriptInterface(new Bridge(), "PPNAndroid");
         web.setWebViewClient(new WebViewClient() {
             @Override

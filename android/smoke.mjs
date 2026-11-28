@@ -45,34 +45,54 @@ async function main() {
   screenshot('start');
   check('app in front after launch', focus().includes(PKG), focus());
 
-  // 2. connect to the page (debug builds only expose the WebView DevTools socket)
-  const pid = adb('shell', 'pidof', PKG).trim();
-  adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`);
-  let pages = [];
-  for (let i = 0; i < 30 && !pages.length; i++) {
-    try { pages = await (await fetch('http://127.0.0.1:9222/json')).json(); } catch (e) { /* not ready */ }
-    if (!pages.length) await sleep(1000);
-  }
-  const page = pages.find((p) => String(p.url).startsWith('file:///android_asset/'));
-  check('page loaded from the APK', page, pages.map((p) => p.url));
-  if (!page) return;
-  const ws = new WebSocket(`ws://127.0.0.1:9222/devtools/page/${page.id}`);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
-  let seq = 0;
+  // 2. connect to the page (debug builds only expose the WebView DevTools socket); reconnects if the link drops
+  let ws = null, seq = 0, reconnects = 0;
   const waiting = new Map(), pageErrors = [];
-  ws.onmessage = (ev) => {
-    const m = JSON.parse(ev.data);
-    if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
-    if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails.text + ' ' + ((m.params.exceptionDetails.exception || {}).description || ''));
-    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') pageErrors.push(m.params.args.map((a) => a.value || a.description).join(' '));
-  };
-  const send = (method, params = {}) => new Promise((res) => { const id = ++seq; waiting.set(id, res); ws.send(JSON.stringify({ id, method, params })); });
+  async function connect() {
+    const pid = adb('shell', 'pidof', PKG).trim();
+    adb('forward', 'tcp:9222', `localabstract:webview_devtools_remote_${pid}`);
+    let pages = [];
+    for (let i = 0; i < 30; i++) {
+      try { pages = await (await fetch('http://127.0.0.1:9222/json')).json(); } catch (e) { pages = []; }
+      if (pages.some((p) => String(p.url).startsWith('file:///android_asset/'))) break;
+      await sleep(1000);
+    }
+    const page = pages.find((p) => String(p.url).startsWith('file:///android_asset/'));
+    if (!page) return false;
+    ws = new WebSocket(`ws://127.0.0.1:9222/devtools/page/${page.id}`);
+    await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.id && waiting.has(m.id)) { waiting.get(m.id).res(m); waiting.delete(m.id); return; }
+      if (m.method === 'Runtime.exceptionThrown') pageErrors.push(m.params.exceptionDetails.text + ' ' + ((m.params.exceptionDetails.exception || {}).description || ''));
+      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') pageErrors.push(m.params.args.map((a) => a.value || a.description).join(' '));
+    };
+    ws.onclose = () => { for (const w of waiting.values()) w.rej(new Error('devtools link closed')); waiting.clear(); ws = null; };
+    await send('Runtime.enable');
+    return true;
+  }
+  const send = (method, params = {}) => new Promise((res, rej) => {
+    const id = ++seq; waiting.set(id, { res, rej });
+    ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => { if (waiting.has(id)) { waiting.delete(id); rej(new Error('devtools timeout: ' + method)); } }, 60000);
+  });
   const run = async (body) => {
-    const r = await send('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true, userGesture: true });
-    if (r.result && r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
-    return r.result.result.value;
+    for (let attempt = 0; ; attempt++) {
+      if (!ws) { reconnects++; console.log('reconnecting to the page…'); if (!(await connect())) throw new Error('page not found'); }
+      try {
+        const r = await send('Runtime.evaluate', { expression: `(async () => { ${body} })()`, awaitPromise: true, returnByValue: true, userGesture: true });
+        if (r.result && r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
+        return r.result.result.value;
+      } catch (e) {
+        if (attempt >= 2 || !/devtools/.test(e.message)) throw e;
+        ws = null; await sleep(2000);
+      }
+    }
   };
-  await send('Runtime.enable');
+  check('page loaded from the APK', await connect());
+  if (!ws) return;
+  await run(`window.__smokeMarker = 1; return true;`);
+  const sameSession = async () => run(`return window.__smokeMarker === 1;`);
 
   // 3. basics: the bridge is there, the network is not
   const basics = await run(`return { bridge: typeof window.PPNAndroid, app: !!(window.PPN && PPN.app), version: PPNAndroid.version(),
@@ -111,6 +131,7 @@ async function main() {
   for (let i = 0; i < 15 && !saved.length; i++) { await sleep(1000); saved = await run(`return window.__saved;`); }
   const savedMsg = await run(`return document.getElementById('msg').textContent;`);
   check('export saved', saved.length === 1 && saved[0].ok, { saved, msg: savedMsg });
+  check('page kept its work while the save window was open', await sameSession());
   const files = adb('shell', 'ls', '-l', '/sdcard/Download/');
   check('file written to Downloads', /_palette\.csv/.test(files), files.trim().split('\n').slice(-3));
   const head = adb('shell', 'head', '-c', '120', '/sdcard/Download/' + (files.match(/\S+_palette\.csv/) || [''])[0]);
@@ -151,6 +172,7 @@ async function main() {
   adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await sleep(2000);
   check('back in the app after cancelling', focus().includes(PKG), focus());
+  check('page kept its work through print and file windows', await sameSession(), { reconnects });
 
   // 9. install dialog shows the in-app status
   const inst = await run(`document.getElementById('btnInstall').click(); await new Promise((r) => setTimeout(r, 300));
@@ -160,9 +182,10 @@ async function main() {
   screenshot('install-dialog');
 
   check('no page errors', pageErrors.length === 0, pageErrors);
-  ws.close();
+  if (ws) ws.close();
 }
 
+const keepAlive = setInterval(() => {}, 1000); // never exit silently while waiting on the page
 try {
   await main();
 } catch (e) {
@@ -174,4 +197,5 @@ check('no crash', !/FATAL EXCEPTION[\s\S]{0,600}pintarpornumeros/.test(log));
 fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 1));
 const failed = results.filter((r) => !r.ok);
 console.log(`${results.length - failed.length}/${results.length} checks passed`);
+clearInterval(keepAlive);
 process.exit(failed.length ? 1 : 0);
