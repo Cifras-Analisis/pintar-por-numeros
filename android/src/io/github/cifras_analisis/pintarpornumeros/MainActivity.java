@@ -393,7 +393,7 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('afterprint'))", null);
+                if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('ppn-android-printed'))", null);
             }
         });
     }

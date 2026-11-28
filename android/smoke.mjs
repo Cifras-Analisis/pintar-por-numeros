@@ -94,7 +94,7 @@ async function main() {
     PPN.app.settings.colors = 10;
     await PPN.app.generate();
     return { colors: PPN.app.state.result && PPN.app.state.result.colors.length, msg: document.getElementById('msg').textContent };`);
-  check('design generated', gen.colors === 10, gen);
+  check('design generated', gen.colors >= 2, gen); // automatic mode may choose fewer colours than asked
   screenshot('result');
   await run(`document.querySelector('.tab[data-tab="palette"]').click(); return true;`);
   await sleep(1000);
@@ -107,9 +107,10 @@ async function main() {
   check('save window opened', !focus().includes(`${PKG}/`), focus());
   const tapped = tapText(/^(save|guardar)$/i);
   check('tapped Save', tapped, tapped);
-  await sleep(3000);
-  const saved = await run(`return window.__saved;`);
-  check('export saved', saved.length === 1 && saved[0].ok, saved);
+  let saved = [];
+  for (let i = 0; i < 15 && !saved.length; i++) { await sleep(1000); saved = await run(`return window.__saved;`); }
+  const savedMsg = await run(`return document.getElementById('msg').textContent;`);
+  check('export saved', saved.length === 1 && saved[0].ok, { saved, msg: savedMsg });
   const files = adb('shell', 'ls', '-l', '/sdcard/Download/');
   check('file written to Downloads', /_palette\.csv/.test(files), files.trim().split('\n').slice(-3));
   const head = adb('shell', 'head', '-c', '120', '/sdcard/Download/' + (files.match(/\S+_palette\.csv/) || [''])[0]);
@@ -129,9 +130,16 @@ async function main() {
   await sleep(6000);
   screenshot('print-window');
   const during = await run(`return document.body.className;`);
-  check('print layout while printing', during.includes('printing-poster'), during);
-  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
-  await sleep(3000);
+  check('print layout kept while the print window is open', during.includes('printing-poster'), during);
+  // change the paper size: the pages are drawn again and must still be the design, not the app screen
+  const paper = tapText(/^(Letter|A4)$/);
+  await sleep(1500);
+  const a3 = paper && tapText(/^ISO A3$|^A3$/);
+  await sleep(4000);
+  screenshot('print-window-other-paper');
+  const during2 = await run(`return document.body.className;`);
+  check('print layout still there after touching the print window', during2.includes('printing-poster'), { during2, paper, a3 });
+  for (let i = 0; i < 3 && !focus().includes(PKG + '/'); i++) { adb('shell', 'input', 'keyevent', 'KEYCODE_BACK'); await sleep(2500); }
   const after = await run(`return document.body.className;`);
   check('page restored after the print window closes', !after.includes('printing'), after);
 

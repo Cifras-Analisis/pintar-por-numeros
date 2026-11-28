@@ -196,11 +196,17 @@
    * in a WebView); the app sends 'afterprint' when that dialog closes. size: optional { w, h } of the first page in mm,
    * used there to preselect the paper.
    */
+  let nativePrint = false;
   U.print = (size) => {
     if (U.androidApp() && typeof window.PPNAndroid.print === 'function') {
+      nativePrint = true;
       window.PPNAndroid.print(document.title, size ? +size.w || 0 : 0, size ? +size.h || 0 : 0);
     } else window.print();
   };
+  // The WebView sends its own 'afterprint' as soon as it has drawn the pages once, while Android's print window is
+  // still open (and may draw them again for another paper size): keep the print layout until that window closes.
+  window.addEventListener('afterprint', (e) => { if (nativePrint) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('ppn-android-printed', () => { nativePrint = false; window.dispatchEvent(new Event('afterprint')); });
   U.el = (tag, attrs, ...children) => {
     const e = document.createElement(tag);
     if (attrs) for (const k of Object.keys(attrs)) {
