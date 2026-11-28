@@ -92,7 +92,7 @@ jobs:
     # runs on test branches and on demand: the app in an emulator, driven end to end
     if: github.ref != 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.smoke)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -118,17 +118,21 @@ jobs:
           bash android/build.sh --debug
       - name: Run in the emulator
         run: |
+          mkdir -p smoke
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n ppn -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force
-          "$ANDROID_HOME/emulator/emulator" -avd ppn -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
-            -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          adb wait-for-device
-          timeout 900 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+          ls -l /dev/kvm || true
+          "$ANDROID_HOME/emulator/emulator" -accel-check || true
+          "$ANDROID_HOME/emulator/emulator" -avd ppn -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none > smoke/emulator.log 2>&1 &
+          if ! timeout 300 adb wait-for-device; then echo "emulator did not start"; tail -60 smoke/emulator.log; exit 1; fi
+          if ! timeout 600 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'; then
+            echo "emulator did not finish booting"; tail -60 smoke/emulator.log; exit 1
+          fi
           sleep 20
           for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard || true
           adb install -r android/build/pintar-por-numeros.apk
-          node android/smoke.mjs smoke
+          timeout 900 node android/smoke.mjs smoke
       - uses: actions/upload-artifact@v4
         if: always()
         with:
