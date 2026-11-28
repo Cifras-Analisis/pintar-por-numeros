@@ -118,9 +118,10 @@ jobs:
           bash android/build.sh --debug
       - name: Run in the emulator
         run: |
-          mkdir -p smoke
+          mkdir -p smoke "$HOME/.android/avd"
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n ppn -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force
-          ls -l /dev/kvm || true
+          "$ANDROID_HOME/emulator/emulator" -list-avds
           "$ANDROID_HOME/emulator/emulator" -accel-check || true
           "$ANDROID_HOME/emulator/emulator" -avd ppn -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -camera-back none -camera-front none > smoke/emulator.log 2>&1 &
           if ! timeout 300 adb wait-for-device; then echo "emulator did not start"; tail -60 smoke/emulator.log; exit 1; fi
