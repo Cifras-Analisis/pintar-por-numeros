@@ -11,6 +11,11 @@ draw over the photo) and 11 piece shapes, exported as true-scale **SVG**. **Runs
 - **Usar en línea / Use online:** https://cifras-analisis.github.io/pintar-por-numeros/
 - **Usar sin conexión / Use offline:** descarga [`pintar-por-numeros.html`](pintar-por-numeros.html) y ábrelo con doble clic.
   *Download `pintar-por-numeros.html` and double-click it.*
+- **Como app / As an app:** en el ordenador, ábrela en Chrome o Edge y pulsa «📲 Instalar app» (o el icono de instalar de la
+  barra de direcciones); en Android, descarga el
+  [APK](https://github.com/Cifras-Analisis/pintar-por-numeros/releases/latest/download/pintar-por-numeros.apk)
+  (sin ningún permiso, ni siquiera internet). *On a computer, open it in Chrome or Edge and press “📲 Install app”; on
+  Android, download the APK (it requests no permissions, not even internet).*
 
 ## Funciones / Features
 
@@ -21,7 +26,9 @@ draw over the photo) and 11 piece shapes, exported as true-scale **SVG**. **Runs
 | **Cuadro / Frame** | rectángulo, cuadrado, rectángulo redondeado, círculo, elipse, hexágono, octógono, arco, corazón, estrella · recortar o foto completa · zoom y encuadre |
 | **Recortar / Crop** | pestaña «✂ Recortar»: la foto entera con el marco encima; arrástralo para moverlo, tira de las esquinas, rueda del ratón o dos dedos para acercar (hasta 10×) · **forma dibujada a mano** (trazo libre) o **por puntos**: el contorno se convierte en el cuadro, que toma sus proporciones |
 | **Colores / Colours** | 2–150 · paleta automática (k-means RGB/HSL/LAB), predefinida, tus pinturas (lista, `.gpl`, `.csv`, `.json`) o cuentagotas sobre la foto · numerar por superficie, tono o luminosidad |
+| **Códigos / Colour codes** | cada color con **CMYK** (sustractivo: imprenta y pinturas, conversión directa sin perfil ICC) y los campos del selector de color de **Photoshop**: HEX, RGB, HSB y Lab (D50) · en la paleta, la leyenda (SVG/PNG/PDF), el CSV y el JSON · muestras **Photoshop `.aco`** y **Adobe `.ase`** en CMYK o RGB |
 | **Piezas / Pieces** | zonas orgánicas (polígonos irregulares), celdas Voronoi, triángulos low-poly, cuadrados, ladrillos, triángulos equiláteros, hexágonos, rombos, octógonos + cuadrados, círculos en cuadrícula o en panal · unir piezas del mismo color · recortar al borde o solo piezas enteras |
+| **App** | instalable desde el navegador en Windows, Mac, Linux, Chromebook y Android (funciona sin conexión) · **APK de Android** sin permisos, con la ventana «Guardar» y la impresión de Android · iPhone/iPad: «Añadir a pantalla de inicio» |
 | **Exportar / Export** | **PDF a tamaño real** (la página mide lo que indicaste antes de generar; plantilla o en color, leyenda opcional en una 2.ª página): «💾 Guardar PDF…» abre la ventana «Guardar como» del sistema y «🖨 Imprimir…» abre las opciones de impresión del navegador · SVG plantilla, en color, por capas (Inkscape), de corte/plóter · PNG con ppp · leyenda SVG/PNG · CSV · paleta `.gpl` · JSON |
 | **Mezclas / Mixing** | pestaña «🎨 Cómo hago las mezclas de pintura»: receta de cada número con tus pinturas base (juego básico, solo primarios o las tuyas, con su color ajustable), en partes y en ml para la superficie del cuadro, con el utensilio para medir cada cantidad (jeringas de 1–60 ml, vaso medidor, jarra o cubo) · parecido estimado (ΔE2000) · guía de método (jeringa, cantidades grandes, probar y ajustar, seguridad) · imprimir / PDF y CSV |
 | **Extras** | estimación de pintura (ml por color) · póster por hojas A4/A3/A2/Carta con solape y marcas de corte (imprimir o PDF; la vista previa muestra el diseño tenue bajo las hojas) · editar o unir colores con deshacer · guardar/abrir proyecto · español / inglés |
@@ -66,9 +73,16 @@ work and licences are listed in THIRD-PARTY-NOTICES.md.*
 
 ```
 src/            código fuente (HTML, CSS, JS por módulos) · source
-build.py        crea pintar-por-numeros.html e index.html (un solo archivo, CSP por hash) · builds the single file
-tools/          regenera src/js/pbn/pbn-core.js desde el TypeScript original · regenerates the upstream port
+build.py        crea pintar-por-numeros.html, index.html (instalable) y sw.js (un solo archivo, CSP por hash) · builds the single file
+manifest.webmanifest, icons/   app instalable (PWA) · installable web app
+android/        app de Android: WebView sin permisos + build.sh (solo herramientas del SDK, sin Gradle) · Android app
+tools/          port del original y make-icons.py (iconos) · upstream port and icon generator
 ```
+
+El APK lo compila y publica GitHub Actions (`.github/workflows/android.yml`) en cada cambio de `main`. Para que las
+versiones nuevas se instalen encima de la anterior, el repositorio necesita su clave de firma en los secretos
+`ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` y `ANDROID_KEY_ALIAS` (sin ellos se firma con una clave de un solo
+uso). *GitHub Actions builds and publishes the APK; add the signing-key secrets so updates install over the old version.*
 
 ```
 python build.py

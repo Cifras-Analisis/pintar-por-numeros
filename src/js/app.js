@@ -37,7 +37,7 @@
     frameWidth: { t: 'num', min: 0.05, max: 10, d: 0.5 }, frameLine: { t: 'bool', d: true }, autoContrast: { t: 'bool', d: true },
     coverage: { t: 'num', min: 10, max: 1000, d: 100 }, coats: { t: 'int', min: 1, max: 10, d: 2 }, margin: { t: 'num', min: 0, max: 100, d: 10 },
     legendInSvg: { t: 'bool', d: false }, cutColor: { t: 'color', d: '#ff0000' }, pngDpi: { t: 'enum', v: ['72', '100', '150', '200', '300', '600'], d: '150' },
-    projImage: { t: 'bool', d: true },
+    projImage: { t: 'bool', d: true }, swatchModel: { t: 'enum', v: ['cmyk', 'rgb'], d: 'cmyk' },
     pdfContent: { t: 'enum', v: ['template', 'colored'], d: 'template' }, pdfLegend: { t: 'bool', d: true },
     mixMax: { t: 'int', min: 1, max: 4, d: 3 }, mixMinMl: { t: 'num', min: 0.1, max: 1000, d: 1 },
     posterPaper: { t: 'enum', v: Object.keys(PPN.poster.PAPERS), d: 'A4' }, posterOrient: { t: 'enum', v: ['portrait', 'landscape'], d: 'portrait' },
@@ -356,7 +356,7 @@
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'btnSavePdf', 'btnPrintReal'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'btnSavePdf', 'btnPrintReal', 'swatchModel'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -564,13 +564,16 @@
     $('palSummary').textContent = T('pal.summary', { n: rows.length, ml: I.num(total, 0) });
     body.replaceChildren(...rows.map((row) => {
       const color = U.el('input', { type: 'color', value: row.hex, 'aria-label': row.hex });
-      const hexCell = U.el('td', { class: 'num', text: row.hex }), rgbCell = U.el('td', { class: 'num hide-sm', text: row.rgb.join(', ') });
+      // colour codes: CMYK (subtractive, print) first, then the fields of Photoshop's colour picker
+      const CODE_KEYS = ['hex', 'cmyk', 'rgb', 'hsb', 'lab'];
+      const codeCells = CODE_KEYS.map((k) => U.el('td', { class: 'num code' + (k === 'cmyk' ? ' code-sub' : k === 'hex' ? '' : ' hide-sm'), text: row.codes[k] }));
       let before = null;
       color.addEventListener('focus', () => { before = r.colors[row.idx].slice(); });
       color.addEventListener('input', () => {
         const rgb = U.parseHex(color.value); if (!rgb) return;
         const c = r.colors[row.idx]; c[0] = rgb[0]; c[1] = rgb[1]; c[2] = rgb[2];
-        hexCell.textContent = color.value; rgbCell.textContent = rgb.join(', ');
+        const cd = PPN.codes.codes(rgb);
+        CODE_KEYS.forEach((k, i) => { codeCells[i].textContent = cd[k]; });
         queuePreview();
       });
       color.addEventListener('change', () => { if (before) { state.history.push({ type: 'color', model: r, idx: row.idx, prev: before }); before = r.colors[row.idx].slice(); $('btnUndo').disabled = false; } mixesChanged(); });
@@ -580,7 +583,7 @@
       sel.addEventListener('change', () => { if (sel.value !== '') mergeColors(row.idx, +sel.value); });
       const area = row.areaMm2 >= 1e6 ? I.num(row.areaMm2 / 1e6, 2) + ' m²' : I.num(row.areaMm2 / 100, 1) + ' cm²';
       return U.el('tr', null,
-        U.el('td', { class: 'no', text: String(row.number) }), U.el('td', null, color), hexCell, rgbCell,
+        U.el('td', { class: 'no', text: String(row.number) }), U.el('td', null, color), ...codeCells,
         U.el('td', { class: 'num', text: area }), U.el('td', { class: 'num', text: I.num(row.areaPct, 1) }),
         U.el('td', { class: 'num hide-sm', text: I.num(row.regions) }), U.el('td', { class: 'num', text: I.num(row.ml, 1) }), U.el('td', null, sel));
     }));
@@ -695,10 +698,16 @@
       } else if (kind === 'gpl') {
         blob = new Blob([PPN.palette.toGPL(rowsNow(), name)], { type: 'text/plain;charset=utf-8' }); file = `${name}.gpl`;
       } else if (kind === 'json') {
-        const rows = rowsNow().map((r) => ({ number: r.number, hex: r.hex, rgb: r.rgb, areaPercent: +r.areaPct.toFixed(3), areaMm2: +r.areaMm2.toFixed(1), regions: r.regions, paintMl: +r.ml.toFixed(1) }));
+        const rows = rowsNow().map((r) => ({ number: r.number, hex: r.hex, rgb: r.rgb, cmykPercent: r.codes.values.cmyk, hsb: r.codes.values.hsb, labD50: r.codes.values.lab,
+          areaPercent: +r.areaPct.toFixed(3), areaMm2: +r.areaMm2.toFixed(1), regions: r.regions, paintMl: +r.ml.toFixed(1) }));
         blob = new Blob([JSON.stringify({ widthMm: state.result.W, heightMm: state.result.H, shape: state.result.shape, palette: rows }, null, 1)], { type: 'application/json' }); file = `${name}_palette.json`;
+      } else if (kind === 'aco' || kind === 'ase') {
+        const rows = rowsNow().map((r) => ({ rgb: r.rgb, name: `${T('legend.no')} ${r.number}` }));
+        const model = S.swatchModel;
+        blob = new Blob([kind === 'aco' ? PPN.codes.toACO(rows, model) : PPN.codes.toASE(rows, model)], { type: 'application/octet-stream' });
+        file = `${name}_${model}.${kind}`;
       }
-      if (blob) { U.download(blob, file); msg(T('msg.exported', { name: file }), 'ok'); }
+      if (blob) { U.download(blob, file); exported(file); }
     } catch (e) { console.error(e); msg(kind.includes('png') ? T('err.png') : errText(e), 'err'); }
   }
 
@@ -800,7 +809,7 @@
         const w = await handle.createWritable();
         await w.write(blob); await w.close();
         msg(T('msg.savedAs', { name: handle.name }), 'ok');
-      } else { U.download(blob, file); msg(T('msg.exported', { name: file }), 'ok'); }
+      } else { U.download(blob, file); exported(file); }
     } catch (e) { console.error(e); msg(errText(e), 'err'); } finally { setBusy(false); }
   }
   /** Print: the browser's print dialog with the page already at the artwork's real size. */
@@ -867,7 +876,8 @@
     const q = MIX.quality(rec.dE);
     const head = U.el('div', { class: 'mix-head' },
       U.el('span', { class: 'mix-no', text: String(row.number) }), swatch(row.hex), U.el('span', { class: 'mix-arrow', text: '→' }), swatch(rec.mix),
-      U.el('span', { class: 'mix-q q' + q, title: 'CIEDE2000', text: T('mix.q' + q) + ' · ΔE ' + I.num(rec.dE, 1) }));
+      U.el('span', { class: 'mix-q q' + q, title: 'CIEDE2000', text: T('mix.q' + q) + ' · ΔE ' + I.num(rec.dE, 1) }),
+      U.el('span', { class: 'mix-codes', text: `${row.hex} · ${row.codes.cmyk}` }));
     const recipe = rec.idx.length === 1 ? T('mix.single', { name: paintName(paints[rec.idx[0]]) }) : partsText(rec, paints);
     const steps = U.el('ol', { class: 'mix-steps' }, ...plan.items.map((it) => U.el('li', null, swatch(paints[it.base].hex, true), ' ',
       U.el('b', { text: fmtMl(it.ml, it.step) }), ' ' + paintName(paints[it.base]) + ' ', U.el('span', { class: 'tool', text: '· ' + T('tool.' + it.tool) }))));
@@ -976,7 +986,7 @@
     const done = () => { document.body.classList.remove('printing-mix'); area.replaceChildren(); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
     msg(T('msg.printing'));
-    setTimeout(() => window.print(), 50);
+    setTimeout(() => U.print({ w: 210, h: 297 }), 50);
   }
   async function exportMixCsv() {
     if (!(await readyMixes())) return;
@@ -985,13 +995,13 @@
     for (let i = 1; i <= 4; i++) head.push(`${T('mixcsv.paint')} ${i}`, `ml ${i}`, `${T('mixcsv.tool')} ${i}`);
     const lines = [head.map(U.csvCell).join(',')];
     for (const { row, rec, plan } of res.out) {
-      const cells = [row.number, row.hex, rec.mix, rec.dE.toFixed(1), T('mix.q' + MIX.quality(rec.dE)), partsText(rec, res.paints), row.ml.toFixed(2), plan.batchMl.toFixed(2), plan.partMl.toFixed(3)];
+      const cells = [row.number, row.hex, row.codes.cmyk, rec.mix, rec.dE.toFixed(1), T('mix.q' + MIX.quality(rec.dE)), partsText(rec, res.paints), row.ml.toFixed(2), plan.batchMl.toFixed(2), plan.partMl.toFixed(3)];
       for (const it of plan.items) cells.push(paintName(res.paints[it.base]), it.ml.toFixed(2), T('tool.' + it.tool));
       lines.push(cells.map(U.csvCell).join(','));
     }
     const file = `${baseName()}_${T('mixcsv.file')}.csv`;
     U.download(new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }), file);
-    msg(T('msg.exported', { name: file }), 'ok');
+    exported(file);
   }
   function initMix() {
     renderMixBases(); renderMixGuide($('mixGuide'));
@@ -1012,6 +1022,48 @@
     $('btnExpMixView').addEventListener('click', () => { if (!state.result) { msg(T('msg.needResult'), 'err'); return; } selectTab('mix'); });
     $('btnExpMixPrint').addEventListener('click', printMixGuide);
     $('btnExpMixCsv').addEventListener('click', exportMixCsv);
+  }
+
+  // ------------------------------------------------------------------ installable app (PWA) and Android app
+  /** Message after starting a download (in the Android app, the "Save" window is still to come). */
+  function exported(file) { msg(T(U.androidApp() ? 'msg.appSaving' : 'msg.exported', { name: file }), 'ok'); }
+  let installPrompt = null;
+  function renderInstallStatus() {
+    const status = $('instStatus');
+    let text = '';
+    if (U.androidApp()) {
+      let v = '';
+      try { if (typeof window.PPNAndroid.version === 'function') v = String(window.PPNAndroid.version()).replace(/[^\w.\- ]/g, '').slice(0, 20); } catch (e) { /* older app */ }
+      text = T('inst.inApp', { v: v ? ` (${v})` : '' });
+    } else if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) text = T('inst.installed');
+    status.textContent = text; status.hidden = !text;
+    $('instOptions').hidden = U.androidApp();
+    const fromFile = location.protocol === 'file:';
+    $('instWebHint').hidden = !fromFile; $('instPcText').hidden = fromFile;
+    $('btnInstallNow').hidden = !installPrompt;
+  }
+  function initApp() {
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; renderInstallStatus(); });
+    window.addEventListener('appinstalled', () => { installPrompt = null; renderInstallStatus(); msg(T('inst.done'), 'ok'); });
+    $('btnInstallNow').addEventListener('click', async () => {
+      const p = installPrompt; installPrompt = null; renderInstallStatus();
+      if (!p) return;
+      try { await p.prompt(); } catch (e) { /* dismissed or not allowed */ }
+    });
+    // the Android app reports the result of its "Save" window
+    window.addEventListener('ppn-android-saved', (e) => {
+      const d = e.detail || {}, name = String(d.name || '');
+      if (d.ok) msg(T('msg.savedAs', { name }), 'ok');
+      else if (d.error) msg(T('msg.appSaveFail', { name }), 'err');
+      else msg(T('msg.saveCancelled'));
+    });
+    // web version only: the service worker keeps the app's own files so the installed app opens offline
+    if (!U.androidApp() && 'serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]')) {
+      const hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) msg(T('inst.updated'), 'ok'); });
+      navigator.serviceWorker.register('sw.js', { scope: './' }).catch((e) => console.warn('service worker', e));
+    }
+    renderInstallStatus();
   }
 
   // ------------------------------------------------------------------ dialogs (credits / help)
@@ -1052,6 +1104,7 @@
     if (state.result) renderAll();
     refreshCropUi();
     renderMixBases(); renderMixGuide($('mixGuide')); if (!$('tab-mix').hidden) renderMixes();
+    renderInstallStatus();
   }
 
   // ------------------------------------------------------------------ wiring
@@ -1079,7 +1132,7 @@
     I.apply(document);
     $('btnLang').textContent = I.lang === 'en' ? 'ES' : 'EN';
     fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); initViewport(); renderPicker();
-    initTips(); initCompare(); initCrop(); initMix();
+    initTips(); initCompare(); initCrop(); initMix(); initApp();
     setUiMode(U.storeGet('ppn.mode') || 'auto');
     $('modeAuto').addEventListener('click', () => setUiMode('auto'));
     $('modeAdv').addEventListener('click', () => setUiMode('advanced'));
@@ -1179,6 +1232,7 @@
     $('btnPrivacy').addEventListener('click', open('dlgPrivacy'));
     $('btnCredits').addEventListener('click', open('dlgCredits'));
     $('btnHelp').addEventListener('click', open('dlgHelp'));
+    $('btnInstall').addEventListener('click', () => { renderInstallStatus(); open('dlgInstall')(); });
     document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
     document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
     $('btnForget').addEventListener('click', () => { U.storeClear(); msg(T('msg.forgot'), 'ok'); });

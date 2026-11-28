@@ -64,7 +64,7 @@
     document.body.classList.add('printing-poster');
     const done = () => { document.body.classList.remove('printing-poster'); area.replaceChildren(); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
-    setTimeout(() => window.print(), 50);
+    setTimeout(() => U.print({ w: list[0].w, h: list[0].h }), 50);
   }
 
   let pageRules = [];
@@ -128,7 +128,7 @@
     document.body.classList.add('printing-poster');
     const done = () => { document.body.classList.remove('printing-poster'); area.replaceChildren(); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);
-    setTimeout(() => window.print(), 50);
+    setTimeout(() => U.print({ w: L.paperW, h: L.paperH }), 50);
   }
 
   PPN.poster = { PAPERS, layout, previewSVG, print, printPages, setPageRule };

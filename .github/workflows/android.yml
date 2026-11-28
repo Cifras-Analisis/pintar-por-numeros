@@ -1,0 +1,136 @@
+# Builds the Android app (APK) from the offline page and publishes it as a GitHub release.
+# The APK is a WebView around pintar-por-numeros.html with no permissions (no internet). See android/.
+name: Android APK
+
+on:
+  push:
+    branches: [main, 'android-*']
+    paths: ['src/**', 'android/**', 'build.py', 'icons/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+    inputs:
+      smoke:
+        description: Also run the app in an Android emulator (screenshots in the run's artifacts)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # create the release with the APK
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Android SDK packages
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Build the page
+        run: python3 build.py
+      - name: Build and sign the APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_SECRET: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          export KEYSTORE="$RUNNER_TEMP/release.keystore" VERSION_NAME="1.0.$VERSION_CODE"
+          if [ -n "$KS_B64" ]; then
+            printf '%s' "$KS_B64" | base64 -d > "$KEYSTORE"
+            export KS_PASS="$KS_SECRET"
+            echo "stable" > "$RUNNER_TEMP/key-kind"
+          else
+            # no project key configured: a one-time key (a new install is needed to update)
+            export KS_PASS="$(openssl rand -hex 24)" KEY_ALIAS=ppn
+            "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -alias ppn -keyalg RSA -keysize 3072 \
+              -validity 10000 -storepass "$KS_PASS" -dname "CN=Pintar por numeros" > /dev/null 2>&1
+            echo "one-time" > "$RUNNER_TEMP/key-kind"
+            echo "::warning::ANDROID_KEYSTORE_B64 is not set: the APK is signed with a one-time key."
+          fi
+          bash android/build.sh | tee "$RUNNER_TEMP/build.log"
+          rm -f "$KEYSTORE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pintar-por-numeros-apk
+          path: android/build/pintar-por-numeros.apk
+      - name: Publish the release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="1.0.${{ github.run_number }}"
+          APK=android/build/pintar-por-numeros.apk
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          CERT=$(grep -m1 "certificate SHA-256 digest" "$RUNNER_TEMP/build.log" | sed 's/.*digest: //')
+          if [ "$(cat "$RUNNER_TEMP/key-kind")" = "stable" ]; then
+            KEY_ES="Firmada con la clave del proyecto: las versiones nuevas se instalan encima de la anterior."
+            KEY_EN="Signed with the project key: new versions install over the previous one."
+          else
+            KEY_ES="Firmada con una clave de un solo uso: para actualizar, desinstala antes la versión anterior."
+            KEY_EN="Signed with a one-time key: to update, uninstall the previous version first."
+          fi
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Pintar por números para Android ${V}** (commit ${GITHUB_SHA::7})
+
+          - Funciona sin conexión y **no pide ningún permiso, ni siquiera internet**: tus fotos y diseños se quedan en el móvil.
+          - Instalar: descarga \`pintar-por-numeros.apk\` en el móvil, ábrelo y, si Android lo pide, permite «Instalar apps desconocidas».
+          - ${KEY_ES}
+
+          **Paint by numbers for Android ${V}**: works offline and requests **no permissions, not even internet**. Download \`pintar-por-numeros.apk\` on the phone and open it. ${KEY_EN}
+
+          SHA-256 (APK): \`${SHA}\`
+          SHA-256 (certificado / certificate): \`${CERT}\`
+          EOF
+          gh release create "android-$V" "$APK" --target "$GITHUB_SHA" --title "Android $V" --notes-file "$RUNNER_TEMP/notes.md" --latest
+
+  smoke:
+    # runs on test branches and on demand: the app in an emulator, driven end to end
+    if: github.ref != 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android SDK packages
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" \
+            "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" > /dev/null
+      - name: Debug APK
+        run: |
+          python3 build.py
+          export KEYSTORE="$RUNNER_TEMP/debug.keystore" KS_PASS=android-debug KEY_ALIAS=ppn
+          "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storetype PKCS12 -alias ppn -keyalg RSA -keysize 2048 \
+            -validity 30 -storepass "$KS_PASS" -dname "CN=debug" > /dev/null 2>&1
+          bash android/build.sh --debug
+      - name: Run in the emulator
+        run: |
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n ppn -k "system-images;android-34;google_apis;x86_64" -d pixel_6 --force
+          "$ANDROID_HOME/emulator/emulator" -avd ppn -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+            -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          timeout 900 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 5; done'
+          sleep 20
+          for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard || true
+          adb install -r android/build/pintar-por-numeros.apk
+          node android/smoke.mjs smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-smoke
+          path: smoke/

@@ -12,3 +12,6 @@ pintar-por-numeros_*.png
 pintar-por-numeros_*.csv
 pintar-por-numeros_*.gpl
 pintar-por-numeros_*.json
+# Android build output and emulator test results
+android/build/
+smoke/

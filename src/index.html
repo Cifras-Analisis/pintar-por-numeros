@@ -10,6 +10,9 @@
 <meta name="color-scheme" content="light dark">
 <title>Pintar por números · Paint by numbers</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 3C8.8 3 3 8.4 3 15c0 5.5 4.4 9 9 9 1.7 0 2.4.9 2.4 2.2 0 1.8 1.2 2.8 3 2.8C24 29 29 23 29 15.5 29 8.6 23.2 3 16 3z' fill='%23c2410c'/%3E%3Ccircle cx='10' cy='13' r='2.2' fill='%23fff'/%3E%3Ccircle cx='15.5' cy='9' r='2.2' fill='%23fff'/%3E%3Ccircle cx='21.5' cy='11.5' r='2.2' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fffdf9">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1f1b17">
+<!--PWA-->
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -25,6 +28,7 @@
   <nav class="topnav">
     <span class="badge-local" data-i18n="app.local">100 % local · sin conexión</span>
     <button type="button" id="btnLang" class="ghost" aria-label="Language">EN</button>
+    <button type="button" id="btnInstall" class="ghost" data-i18n="nav.install">📲 Instalar app</button>
     <button type="button" id="btnHelp" class="ghost" data-i18n="nav.help">Ayuda</button>
     <button type="button" id="btnPrivacy" class="ghost" data-i18n="nav.privacy">Privacidad</button>
     <button type="button" id="btnCredits" class="ghost" data-i18n="nav.credits">Créditos</button>
@@ -290,11 +294,16 @@
       <div class="table-wrap">
         <table class="paltable">
           <thead><tr>
-            <th data-i18n="legend.no">Nº</th><th data-i18n="legend.color">Color</th><th>HEX</th><th class="hide-sm">RGB</th>
+            <th data-i18n="legend.no">Nº</th><th data-i18n="legend.color">Color</th><th>HEX</th><th class="code-sub">CMYK %</th><th class="hide-sm">RGB</th><th class="hide-sm">HSB</th><th class="hide-sm">Lab</th>
             <th data-i18n="legend.area">Superficie</th><th>%</th><th class="hide-sm" data-i18n="legend.regions">Zonas</th><th>ml</th><th data-i18n="pal.merge">Unir con</th>
           </tr></thead>
           <tbody id="palBody"></tbody>
         </table>
+      </div>
+      <div class="codes-note">
+        <p class="small"><b data-i18n="pal.codesCmykT">CMYK (sustractivo):</b> <span data-i18n="pal.codesCmyk">porcentaje de tinta cian, magenta, amarilla y negra, el modelo de la imprenta y de las pinturas. Es una conversión directa, sin perfil ICC: Photoshop o la imprenta pueden dar cifras algo distintas según su perfil.</span></p>
+        <p class="small"><b data-i18n="pal.codesPsT">Photoshop:</b> <span data-i18n="pal.codesPs">HEX, RGB, HSB y Lab son los campos de su selector de color (Lab con blanco D50, como lo muestra Photoshop). Para cargar la paleta en Photoshop, Illustrator o InDesign usa «Exportar» → muestras .aco o .ase.</span></p>
+        <p class="small"><b data-i18n="pal.codesMixT">Témperas:</b> <span data-i18n="pal.codesMix">los porcentajes CMYK no son cantidades de pintura, porque las témperas no se mezclan como las tintas. Para saber cuánto echar de cada una, abre «🎨 Cómo hago las mezclas de pintura»; con «Solo primarios + blanco y negro» la receta usa amarillo, magenta y cian, los primarios sustractivos.</span></p>
       </div>
     </div>
 
@@ -364,6 +373,10 @@
           <button type="button" class="exp" data-exp="csv" data-i18n="exp.csv">Tabla CSV (Excel)</button>
           <button type="button" class="exp" data-exp="gpl" data-i18n="exp.gpl">Paleta GIMP/Inkscape (.gpl)</button>
           <button type="button" class="exp" data-exp="json" data-i18n="exp.json">Paleta JSON</button>
+          <label><span data-i18n="exp.swatchModel">Muestras Adobe en</span>
+            <select id="swatchModel"><option value="cmyk" data-i18n="exp.swCmyk">CMYK (imprenta, sustractivo)</option><option value="rgb" data-i18n="exp.swRgb">RGB (pantalla, colores exactos)</option></select></label>
+          <button type="button" class="exp" data-exp="aco" data-i18n="exp.aco">Muestras Photoshop (.aco)</button>
+          <button type="button" class="exp" data-exp="ase" data-i18n="exp.ase">Muestras Adobe (.ase)</button>
         </div>
         <div class="ex-card"><h3 data-i18n="exp.mixTitle">Mezclas de pintura</h3>
           <button type="button" id="btnExpMixView" data-i18n="exp.mixView">🎨 Cómo hago las mezclas de pintura</button>
@@ -408,8 +421,41 @@
     <li data-i18n="priv.4">Funciona sin conexión: descarga el archivo HTML y ábrelo con doble clic.</li>
     <li data-i18n="priv.5">Las exportaciones y proyectos se crean en tu equipo y se descargan directamente. La foto se redibuja, así que se eliminan los metadatos EXIF/GPS.</li>
     <li data-i18n="priv.6">Sin cookies. Solo se recuerdan el idioma y el modo en este navegador.</li>
+    <li data-i18n="priv.7">La app instalada (ordenador o Android) solo guarda sus propios archivos para abrir sin internet; nunca tus fotos. El APK de Android no tiene permiso de internet.</li>
   </ul>
   <button type="button" class="small-btn" id="btnForget" data-i18n="priv.forget">Olvidar preferencias guardadas</button>
+</dialog>
+
+<dialog id="dlgInstall" class="dlg">
+  <div class="dlg-head"><h2 data-i18n="inst.title">Instalar como app</h2><button type="button" class="ghost" data-close aria-label="×">×</button></div>
+  <p class="small" data-i18n="inst.intro">La app hace lo mismo que esta página y también funciona sin conexión. No pide cuentas ni envía nada: tus fotos y diseños se quedan en tu equipo.</p>
+  <p class="inst-status" id="instStatus" hidden></p>
+  <div id="instOptions">
+    <section class="inst-block">
+      <h3 data-i18n="inst.pcT">💻 Ordenador (Windows, Mac, Linux, Chromebook)</h3>
+      <button type="button" class="primary" id="btnInstallNow" data-i18n="inst.now" hidden>Instalar ahora</button>
+      <p class="small" id="instPcText" data-i18n="inst.pc">En Chrome o Edge: pulsa el icono de instalar a la derecha de la barra de direcciones, o menú ⋮ → «Instalar Pintar por números». Aparece en el menú Inicio o en Aplicaciones y se abre en su propia ventana, también sin internet.</p>
+      <p class="small" id="instWebHint" hidden><span data-i18n="inst.fromFile">Estás usando el archivo sin conexión. Para instalarlo como app, ábrelo desde la página web:</span> <a href="https://cifras-analisis.github.io/pintar-por-numeros/" target="_blank" rel="noopener noreferrer">cifras-analisis.github.io/pintar-por-numeros</a></p>
+    </section>
+    <section class="inst-block">
+      <h3 data-i18n="inst.apkT">🤖 Android</h3>
+      <a class="button-like" id="lnkApk" href="https://github.com/Cifras-Analisis/pintar-por-numeros/releases/latest/download/pintar-por-numeros.apk" rel="noopener noreferrer" data-i18n="inst.apk">⬇ Descargar APK</a>
+      <ol class="small">
+        <li data-i18n="inst.apk1">Abre el APK descargado en el móvil. Si Android lo pide, permite «Instalar apps desconocidas» para el navegador o el gestor de archivos con el que lo abres.</li>
+        <li data-i18n="inst.apk2">La app no tiene permiso de internet: todo se procesa en el móvil. Las exportaciones se guardan donde elijas con la ventana «Guardar» de Android.</li>
+        <li data-i18n="inst.apk3">También puedes instalarla desde Chrome en Android: menú ⋮ → «Añadir a pantalla de inicio» o «Instalar app».</li>
+      </ol>
+    </section>
+    <section class="inst-block">
+      <h3 data-i18n="inst.iosT">🍎 iPhone / iPad</h3>
+      <p class="small" data-i18n="inst.ios">En Safari: botón Compartir → «Añadir a pantalla de inicio».</p>
+    </section>
+    <section class="inst-block">
+      <h3 data-i18n="inst.fileT">📄 Sin instalar nada</h3>
+      <a class="button-like" id="lnkHtml" href="pintar-por-numeros.html" download data-i18n="inst.file">⬇ Descargar el archivo HTML</a>
+      <p class="small" data-i18n="inst.fileHelp">Un solo archivo que se abre con doble clic en cualquier navegador, sin conexión.</p>
+    </section>
+  </div>
 </dialog>
 
 <dialog id="dlgCredits" class="dlg">
@@ -428,6 +474,8 @@
     <li data-i18n="help.4">Elige la forma de las piezas: zonas orgánicas, celdas de Voronoi, triángulos, cuadrados, hexágonos, círculos…</li>
     <li data-i18n="help.5">Pulsa «Generar», revisa la paleta y exporta SVG, PNG, leyenda o el póster por hojas.</li>
     <li data-i18n="help.6">En «🎨 Cómo hago las mezclas de pintura» verás cómo preparar cada número con tus pinturas: partes, ml y con qué medirlos.</li>
+    <li data-i18n="help.7">En «Paleta», cada color tiene sus códigos: CMYK (sustractivo, para imprenta y pinturas) y HEX, RGB, HSB y Lab como en Photoshop.</li>
+    <li data-i18n="help.8">Para tenerla como app en el ordenador o en Android (APK), pulsa «📲 Instalar app».</li>
   </ol>
   <h3 data-i18n="help.cmpTitle">Qué ofrecen otras aplicaciones parecidas</h3>
   <div class="table-wrap"><table class="cmp" id="cmpTable"></table></div>
@@ -436,6 +484,7 @@
 <script src="js/vendor/d3-delaunay.min.js"></script>
 <script src="js/pbn/pbn-core.js"></script>
 <script src="js/util.js"></script>
+<script src="js/colorcodes.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/frames.js"></script>
 <script src="js/palette.js"></script>

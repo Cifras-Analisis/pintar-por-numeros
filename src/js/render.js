@@ -17,7 +17,7 @@
     let total = 0; for (const a of areas) total += a;
     const cover = paint ? paint.coverage : 100, coats = paint ? paint.coats : 1, margin = paint ? paint.margin : 0;
     return numbering.order.map((ci) => ({
-      idx: ci, number: numbering.num[ci], rgb: result.colors[ci].slice(0, 3), hex: U.hex(result.colors[ci]),
+      idx: ci, number: numbering.num[ci], rgb: result.colors[ci].slice(0, 3), hex: U.hex(result.colors[ci]), codes: PPN.codes.codes(result.colors[ci]),
       regions: counts[ci], areaMm2: areas[ci], areaPct: total ? (100 * areas[ci]) / total : 0,
       ml: (areas[ci] / 1e6) * cover * coats * (1 + margin / 100),
     }));
@@ -114,23 +114,24 @@
 
   function legendHeight(count, W) {
     const cols = Math.max(1, Math.floor(W / 42));
-    return 14 + Math.ceil(count / cols) * 12;
+    return 14 + Math.ceil(count / cols) * 13;
   }
   function legendSVG(rows, W, y0, o) {
     const cols = Math.max(1, Math.floor(W / 42)), cw = W / cols;
     let s = `<g id="layer-legend" inkscape:groupmode="layer" inkscape:label="${U.escXml(PPN.i18n.t('layer.legend'))}" font-family="${FONT}" font-size="3.2" fill="#222">\n`;
     rows.forEach((r, i) => {
-      const cx = (i % cols) * cw + 2, cy = y0 + 8 + Math.floor(i / cols) * 12;
-      s += `<rect x="${n(cx)}" y="${n(cy)}" width="9" height="9" rx="1" fill="${r.hex}" stroke="#555" stroke-width="0.2"/>`;
-      s += `<text x="${n(cx + 11)}" y="${n(cy + 4)}" font-weight="bold">${r.number}</text>`;
-      s += `<text x="${n(cx + 11)}" y="${n(cy + 8.2)}" font-size="2.6" fill="#555">${r.hex}</text>\n`;
+      const cx = (i % cols) * cw + 2, cy = y0 + 8 + Math.floor(i / cols) * 13;
+      s += `<rect x="${n(cx)}" y="${n(cy)}" width="9" height="10" rx="1" fill="${r.hex}" stroke="#555" stroke-width="0.2"/>`;
+      s += `<text x="${n(cx + 11)}" y="${n(cy + 3.4)}" font-weight="bold">${r.number}</text>`;
+      s += `<text x="${n(cx + 11)}" y="${n(cy + 6.6)}" font-size="2.6" fill="#555">${r.hex}</text>`;
+      s += `<text x="${n(cx + 11)}" y="${n(cy + 9.6)}" font-size="2.3" fill="#555">${r.codes.cmyk}</text>\n`;
     });
     return s + '</g>\n';
   }
 
   /** Stand-alone legend page (A4 width, grows in height), with paint estimate columns. */
   function legendSheet(rows, o) {
-    const W = 210, rowH = 9, top = 28;
+    const W = 210, rowH = 9, top = 36;
     const H = Math.max(297, top + rows.length * rowH + 20);
     const t = (k) => PPN.i18n.t(k);
     const f1 = (v) => PPN.i18n.num(v, 1), f2 = (v) => PPN.i18n.num(v, 2);
@@ -138,21 +139,23 @@
     s += `<rect width="${W}" height="${n(H)}" fill="#ffffff"/>\n`;
     s += `<text x="12" y="14" font-size="6" font-weight="bold">${U.escXml(t('legend.title'))}</text>\n`;
     s += `<text x="12" y="20" font-size="3" fill="#555">${U.escXml(o.subtitle || '')}</text>\n`;
-    const cols = [12, 30, 52, 76, 118, 140, 162, 184];
-    const head = [t('legend.no'), t('legend.color'), 'HEX', 'RGB', t('legend.area'), '%', t('legend.regions'), 'ml'];
-    head.forEach((h, i) => { s += `<text x="${cols[i]}" y="${top - 2}" font-size="3" font-weight="bold">${U.escXml(h)}</text>`; });
+    s += `<text x="12" y="25" font-size="2.5" fill="#777">${U.escXml(t('legend.codesNote'))}</text>\n`;
+    // x position, header; codes are plain numbers in the order the header gives (as in Photoshop's fields)
+    const cols = [[12, t('legend.no')], [20, t('legend.color')], [35, 'HEX'], [50, 'C M Y K %'], [71, 'R G B'], [91, 'H° S% B%'], [112, 'L a b'],
+      [133, t('legend.area')], [152, '%'], [163, 'ml'], [178, t('legend.regions')]];
+    s += `<text x="50" y="${top - 6}" font-size="2.4" fill="#777">${U.escXml(t('legend.cmykHead'))}</text>`;
+    s += `<text x="71" y="${top - 6}" font-size="2.4" fill="#777">${U.escXml(t('legend.psHead'))}</text>`;
+    cols.forEach(([x, h]) => { s += `<text x="${x}" y="${top - 2}" font-size="2.8" font-weight="bold">${U.escXml(h)}</text>`; });
+    s += '\n';
     rows.forEach((r, i) => {
-      const y = top + i * rowH;
+      const y = top + i * rowH, ty = n(y + 5.8), v = r.codes.values;
       const area = r.areaMm2 >= 1e6 ? f2(r.areaMm2 / 1e6) + ' m²' : f1(r.areaMm2 / 100) + ' cm²';
+      const cells = [r.hex, v.cmyk.join(' '), v.rgb.join(' '), `${v.hsb[0]}° ${v.hsb[1]} ${v.hsb[2]}`, v.lab.join(' '), area, f1(r.areaPct), f1(r.ml), String(r.regions)];
       s += `<line x1="12" x2="198" y1="${n(y)}" y2="${n(y)}" stroke="#ddd" stroke-width="0.2"/>`;
-      s += `<text x="12" y="${n(y + 6)}" font-size="4" font-weight="bold">${r.number}</text>`;
-      s += `<rect x="30" y="${n(y + 1.5)}" width="16" height="6" rx="1" fill="${r.hex}" stroke="#666" stroke-width="0.2"/>`;
-      s += `<text x="52" y="${n(y + 6)}" font-size="3.2">${r.hex}</text>`;
-      s += `<text x="76" y="${n(y + 6)}" font-size="3.2">${r.rgb.join(', ')}</text>`;
-      s += `<text x="118" y="${n(y + 6)}" font-size="3.2">${area}</text>`;
-      s += `<text x="140" y="${n(y + 6)}" font-size="3.2">${f1(r.areaPct)}</text>`;
-      s += `<text x="162" y="${n(y + 6)}" font-size="3.2">${r.regions}</text>`;
-      s += `<text x="184" y="${n(y + 6)}" font-size="3.2">${f1(r.ml)}</text>\n`;
+      s += `<text x="12" y="${ty}" font-size="3.6" font-weight="bold">${r.number}</text>`;
+      s += `<rect x="20" y="${n(y + 1.5)}" width="12" height="6" rx="1" fill="${r.hex}" stroke="#666" stroke-width="0.2"/>`;
+      cells.forEach((c, k) => { s += `<text x="${cols[k + 2][0]}" y="${ty}" font-size="2.8">${U.escXml(c)}</text>`; });
+      s += '\n';
     });
     s += `<text x="12" y="${n(H - 8)}" font-size="2.6" fill="#777">${U.escXml(o.footer || '')}</text>\n</svg>\n`;
     return { svg: s, W, H };

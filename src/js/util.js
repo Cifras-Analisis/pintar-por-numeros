@@ -156,12 +156,50 @@
   };
 
   // ---------- browser helpers ----------
+  /**
+   * Inside the Android app (android/ in the repository) the page runs in a WebView with no network access. The app
+   * adds a small bridge, window.PPNAndroid, to save files with Android's "Save" window and to print; nothing else.
+   */
+  U.androidApp = () => !!(window.PPNAndroid && typeof window.PPNAndroid.begin === 'function');
+  const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => { const s = String(r.result); resolve(s.slice(s.indexOf(',') + 1)); };
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+  async function androidSave(blob, filename) {
+    const A = window.PPNAndroid;
+    const id = A.begin(String(filename), blob.type || 'application/octet-stream');
+    if (!id) throw new Error('save');
+    const CHUNK = 3 * 256 * 1024; // a multiple of 3 bytes, so every piece is whole base64
+    for (let o = 0; o < blob.size; o += CHUNK) {
+      if (!A.chunk(id, await blobToBase64(blob.slice(o, o + CHUNK)))) throw new Error('save');
+    }
+    A.finish(id);
+  }
   U.download = (blob, filename) => {
+    if (U.androidApp()) {
+      androidSave(blob, filename).catch((e) => {
+        console.error(e);
+        window.dispatchEvent(new CustomEvent('ppn-android-saved', { detail: { ok: false, error: true, name: filename } }));
+      });
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = filename; a.rel = 'noopener';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  /**
+   * Opens the print dialog. In the Android app it opens the phone's print service instead (window.print does nothing
+   * in a WebView); the app sends 'afterprint' when that dialog closes. size: optional { w, h } of the first page in mm,
+   * used there to preselect the paper.
+   */
+  U.print = (size) => {
+    if (U.androidApp() && typeof window.PPNAndroid.print === 'function') {
+      window.PPNAndroid.print(document.title, size ? +size.w || 0 : 0, size ? +size.h || 0 : 0);
+    } else window.print();
   };
   U.el = (tag, attrs, ...children) => {
     const e = document.createElement(tag);

@@ -200,12 +200,12 @@
   // ---------- exports ----------
   function toGPL(rows, title) {
     let s = 'GIMP Palette\nName: ' + String(title || 'Paint by numbers').replace(/[\r\n]/g, ' ') + '\nColumns: 8\n#\n';
-    for (const r of rows) s += `${String(r.rgb[0]).padStart(3)} ${String(r.rgb[1]).padStart(3)} ${String(r.rgb[2]).padStart(3)}\t${r.number} ${r.hex}\n`;
+    for (const r of rows) s += `${String(r.rgb[0]).padStart(3)} ${String(r.rgb[1]).padStart(3)} ${String(r.rgb[2]).padStart(3)}\t${r.number} ${r.hex} ${r.codes.cmyk}\n`;
     return s;
   }
   function toCSV(rows, header) {
     const lines = [header.map(U.csvCell).join(',')];
-    for (const r of rows) lines.push([r.number, r.hex, r.rgb[0], r.rgb[1], r.rgb[2], r.regions, r.areaPct.toFixed(2), (r.areaMm2 / 100).toFixed(1), (r.areaMm2 / 1e6).toFixed(4), r.ml.toFixed(1)].map(U.csvCell).join(','));
+    for (const r of rows) lines.push([r.number, r.hex, r.rgb[0], r.rgb[1], r.rgb[2], ...r.codes.values.cmyk, ...r.codes.values.hsb, ...r.codes.values.lab, r.regions, r.areaPct.toFixed(2), (r.areaMm2 / 100).toFixed(1), (r.areaMm2 / 1e6).toFixed(4), r.ml.toFixed(1)].map(U.csvCell).join(','));
     return lines.join('\r\n') + '\r\n';
   }
 
