@@ -294,15 +294,14 @@
       <div class="table-wrap">
         <table class="paltable">
           <thead><tr>
-            <th data-i18n="legend.no">Nº</th><th data-i18n="legend.color">Color</th><th>HEX</th><th class="code-sub">CMYK %</th><th class="hide-sm">RGB</th><th class="hide-sm">HSB</th><th class="hide-sm">Lab</th>
+            <th data-i18n="legend.no">Nº</th><th data-i18n="legend.color">Color</th><th>HEX</th><th class="code-sub">CMYK %</th>
             <th data-i18n="legend.area">Superficie</th><th>%</th><th class="hide-sm" data-i18n="legend.regions">Zonas</th><th>ml</th><th data-i18n="pal.merge">Unir con</th>
           </tr></thead>
           <tbody id="palBody"></tbody>
         </table>
       </div>
       <div class="codes-note">
-        <p class="small"><b data-i18n="pal.codesCmykT">CMYK (sustractivo):</b> <span data-i18n="pal.codesCmyk">porcentaje de tinta cian, magenta, amarilla y negra, el modelo de la imprenta y de las pinturas. Es una conversión directa, sin perfil ICC: Photoshop o la imprenta pueden dar cifras algo distintas según su perfil.</span></p>
-        <p class="small"><b data-i18n="pal.codesPsT">Photoshop:</b> <span data-i18n="pal.codesPs">HEX, RGB, HSB y Lab son los campos de su selector de color (Lab con blanco D50, como lo muestra Photoshop). Para cargar la paleta en Photoshop, Illustrator o InDesign usa «Exportar» → muestras .aco o .ase.</span></p>
+        <p class="small"><b data-i18n="pal.codesCmykT">CMYK (sustractivo):</b> <span data-i18n="pal.codesCmyk">porcentaje de tinta cian, magenta, amarilla y negra, el modelo de la imprenta y de las pinturas. Es una conversión directa, sin perfil ICC: una imprenta puede dar cifras algo distintas según su perfil.</span></p>
         <p class="small"><b data-i18n="pal.codesMixT">Témperas:</b> <span data-i18n="pal.codesMix">los porcentajes CMYK no son cantidades de pintura, porque las témperas no se mezclan como las tintas. Para saber cuánto echar de cada una, abre «🎨 Cómo hago las mezclas de pintura»; con «Solo primarios + blanco y negro» la receta usa amarillo, magenta y cian, los primarios sustractivos.</span></p>
       </div>
     </div>
@@ -373,10 +372,6 @@
           <button type="button" class="exp" data-exp="csv" data-i18n="exp.csv">Tabla CSV (Excel)</button>
           <button type="button" class="exp" data-exp="gpl" data-i18n="exp.gpl">Paleta GIMP/Inkscape (.gpl)</button>
           <button type="button" class="exp" data-exp="json" data-i18n="exp.json">Paleta JSON</button>
-          <label><span data-i18n="exp.swatchModel">Muestras Adobe en</span>
-            <select id="swatchModel"><option value="cmyk" data-i18n="exp.swCmyk">CMYK (imprenta, sustractivo)</option><option value="rgb" data-i18n="exp.swRgb">RGB (pantalla, colores exactos)</option></select></label>
-          <button type="button" class="exp" data-exp="aco" data-i18n="exp.aco">Muestras Photoshop (.aco)</button>
-          <button type="button" class="exp" data-exp="ase" data-i18n="exp.ase">Muestras Adobe (.ase)</button>
         </div>
         <div class="ex-card"><h3 data-i18n="exp.mixTitle">Mezclas de pintura</h3>
           <button type="button" id="btnExpMixView" data-i18n="exp.mixView">🎨 Cómo hago las mezclas de pintura</button>
@@ -474,7 +469,7 @@
     <li data-i18n="help.4">Elige la forma de las piezas: zonas orgánicas, celdas de Voronoi, triángulos, cuadrados, hexágonos, círculos…</li>
     <li data-i18n="help.5">Pulsa «Generar», revisa la paleta y exporta SVG, PNG, leyenda o el póster por hojas.</li>
     <li data-i18n="help.6">En «🎨 Cómo hago las mezclas de pintura» verás cómo preparar cada número con tus pinturas: partes, ml y con qué medirlos.</li>
-    <li data-i18n="help.7">En «Paleta», cada color tiene sus códigos: CMYK (sustractivo, para imprenta y pinturas) y HEX, RGB, HSB y Lab como en Photoshop.</li>
+    <li data-i18n="help.7">En «Paleta», cada color tiene su código HEX y su CMYK (sustractivo, el de la imprenta y las pinturas).</li>
     <li data-i18n="help.8">Para tenerla como app en el ordenador o en Android (APK), pulsa «📲 Instalar app».</li>
   </ol>
   <h3 data-i18n="help.cmpTitle">Qué ofrecen otras aplicaciones parecidas</h3>

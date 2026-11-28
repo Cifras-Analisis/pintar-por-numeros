@@ -37,7 +37,7 @@
     frameWidth: { t: 'num', min: 0.05, max: 10, d: 0.5 }, frameLine: { t: 'bool', d: true }, autoContrast: { t: 'bool', d: true },
     coverage: { t: 'num', min: 10, max: 1000, d: 100 }, coats: { t: 'int', min: 1, max: 10, d: 2 }, margin: { t: 'num', min: 0, max: 100, d: 10 },
     legendInSvg: { t: 'bool', d: false }, cutColor: { t: 'color', d: '#ff0000' }, pngDpi: { t: 'enum', v: ['72', '100', '150', '200', '300', '600'], d: '150' },
-    projImage: { t: 'bool', d: true }, swatchModel: { t: 'enum', v: ['cmyk', 'rgb'], d: 'cmyk' },
+    projImage: { t: 'bool', d: true },
     pdfContent: { t: 'enum', v: ['template', 'colored'], d: 'template' }, pdfLegend: { t: 'bool', d: true },
     mixMax: { t: 'int', min: 1, max: 4, d: 3 }, mixMinMl: { t: 'num', min: 0.1, max: 1000, d: 1 },
     posterPaper: { t: 'enum', v: Object.keys(PPN.poster.PAPERS), d: 'A4' }, posterOrient: { t: 'enum', v: ['portrait', 'landscape'], d: 'portrait' },
@@ -356,7 +356,7 @@
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'btnSavePdf', 'btnPrintReal', 'swatchModel'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'btnSavePdf', 'btnPrintReal'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -564,9 +564,9 @@
     $('palSummary').textContent = T('pal.summary', { n: rows.length, ml: I.num(total, 0) });
     body.replaceChildren(...rows.map((row) => {
       const color = U.el('input', { type: 'color', value: row.hex, 'aria-label': row.hex });
-      // colour codes: CMYK (subtractive, print) first, then the fields of Photoshop's colour picker
-      const CODE_KEYS = ['hex', 'cmyk', 'rgb', 'hsb', 'lab'];
-      const codeCells = CODE_KEYS.map((k) => U.el('td', { class: 'num code' + (k === 'cmyk' ? ' code-sub' : k === 'hex' ? '' : ' hide-sm'), text: row.codes[k] }));
+      // colour codes: HEX and CMYK (subtractive, print and paint)
+      const CODE_KEYS = ['hex', 'cmyk'];
+      const codeCells = CODE_KEYS.map((k) => U.el('td', { class: 'num code' + (k === 'cmyk' ? ' code-sub' : ''), text: row.codes[k] }));
       let before = null;
       color.addEventListener('focus', () => { before = r.colors[row.idx].slice(); });
       color.addEventListener('input', () => {
@@ -698,14 +698,9 @@
       } else if (kind === 'gpl') {
         blob = new Blob([PPN.palette.toGPL(rowsNow(), name)], { type: 'text/plain;charset=utf-8' }); file = `${name}.gpl`;
       } else if (kind === 'json') {
-        const rows = rowsNow().map((r) => ({ number: r.number, hex: r.hex, rgb: r.rgb, cmykPercent: r.codes.values.cmyk, hsb: r.codes.values.hsb, labD50: r.codes.values.lab,
+        const rows = rowsNow().map((r) => ({ number: r.number, hex: r.hex, cmykPercent: r.codes.values.cmyk,
           areaPercent: +r.areaPct.toFixed(3), areaMm2: +r.areaMm2.toFixed(1), regions: r.regions, paintMl: +r.ml.toFixed(1) }));
         blob = new Blob([JSON.stringify({ widthMm: state.result.W, heightMm: state.result.H, shape: state.result.shape, palette: rows }, null, 1)], { type: 'application/json' }); file = `${name}_palette.json`;
-      } else if (kind === 'aco' || kind === 'ase') {
-        const rows = rowsNow().map((r) => ({ rgb: r.rgb, name: `${T('legend.no')} ${r.number}` }));
-        const model = S.swatchModel;
-        blob = new Blob([kind === 'aco' ? PPN.codes.toACO(rows, model) : PPN.codes.toASE(rows, model)], { type: 'application/octet-stream' });
-        file = `${name}_${model}.${kind}`;
       }
       if (blob) { U.download(blob, file); exported(file); }
     } catch (e) { console.error(e); msg(kind.includes('png') ? T('err.png') : errText(e), 'err'); }

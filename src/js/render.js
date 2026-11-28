@@ -140,21 +140,19 @@
     s += `<text x="12" y="14" font-size="6" font-weight="bold">${U.escXml(t('legend.title'))}</text>\n`;
     s += `<text x="12" y="20" font-size="3" fill="#555">${U.escXml(o.subtitle || '')}</text>\n`;
     s += `<text x="12" y="25" font-size="2.5" fill="#777">${U.escXml(t('legend.codesNote'))}</text>\n`;
-    // x position, header; codes are plain numbers in the order the header gives (as in Photoshop's fields)
-    const cols = [[12, t('legend.no')], [20, t('legend.color')], [35, 'HEX'], [50, 'C M Y K %'], [71, 'R G B'], [91, 'H° S% B%'], [112, 'L a b'],
-      [133, t('legend.area')], [152, '%'], [163, 'ml'], [178, t('legend.regions')]];
-    s += `<text x="50" y="${top - 6}" font-size="2.4" fill="#777">${U.escXml(t('legend.cmykHead'))}</text>`;
-    s += `<text x="71" y="${top - 6}" font-size="2.4" fill="#777">${U.escXml(t('legend.psHead'))}</text>`;
-    cols.forEach(([x, h]) => { s += `<text x="${x}" y="${top - 2}" font-size="2.8" font-weight="bold">${U.escXml(h)}</text>`; });
+    // x position, header; CMYK as plain numbers in the order the header gives
+    const cols = [[12, t('legend.no')], [22, t('legend.color')], [44, 'HEX'], [68, 'C M Y K %'], [104, t('legend.area')], [134, '%'], [152, 'ml'], [172, t('legend.regions')]];
+    s += `<text x="68" y="${top - 6}" font-size="2.4" fill="#777">${U.escXml(t('legend.cmykHead'))}</text>`;
+    cols.forEach(([x, h]) => { s += `<text x="${x}" y="${top - 2}" font-size="3" font-weight="bold">${U.escXml(h)}</text>`; });
     s += '\n';
     rows.forEach((r, i) => {
       const y = top + i * rowH, ty = n(y + 5.8), v = r.codes.values;
       const area = r.areaMm2 >= 1e6 ? f2(r.areaMm2 / 1e6) + ' m²' : f1(r.areaMm2 / 100) + ' cm²';
-      const cells = [r.hex, v.cmyk.join(' '), v.rgb.join(' '), `${v.hsb[0]}° ${v.hsb[1]} ${v.hsb[2]}`, v.lab.join(' '), area, f1(r.areaPct), f1(r.ml), String(r.regions)];
+      const cells = [r.hex, v.cmyk.join(' '), area, f1(r.areaPct), f1(r.ml), String(r.regions)];
       s += `<line x1="12" x2="198" y1="${n(y)}" y2="${n(y)}" stroke="#ddd" stroke-width="0.2"/>`;
       s += `<text x="12" y="${ty}" font-size="3.6" font-weight="bold">${r.number}</text>`;
-      s += `<rect x="20" y="${n(y + 1.5)}" width="12" height="6" rx="1" fill="${r.hex}" stroke="#666" stroke-width="0.2"/>`;
-      cells.forEach((c, k) => { s += `<text x="${cols[k + 2][0]}" y="${ty}" font-size="2.8">${U.escXml(c)}</text>`; });
+      s += `<rect x="22" y="${n(y + 1.5)}" width="16" height="6" rx="1" fill="${r.hex}" stroke="#666" stroke-width="0.2"/>`;
+      cells.forEach((c, k) => { s += `<text x="${cols[k + 2][0]}" y="${ty}" font-size="3.2">${U.escXml(c)}</text>`; });
       s += '\n';
     });
     s += `<text x="12" y="${n(H - 8)}" font-size="2.6" fill="#777">${U.escXml(o.footer || '')}</text>\n</svg>\n`;
