@@ -39,7 +39,7 @@
     legendInSvg: { t: 'bool', d: false }, cutColor: { t: 'color', d: '#ff0000' }, pngDpi: { t: 'enum', v: ['72', '100', '150', '200', '300', '600'], d: '150' },
     projImage: { t: 'bool', d: true },
     pdfContent: { t: 'enum', v: ['template', 'colored'], d: 'template' }, pdfLegend: { t: 'bool', d: true },
-    mixMax: { t: 'int', min: 1, max: 4, d: 3 }, mixMinMl: { t: 'num', min: 0.1, max: 1000, d: 1 },
+    mixMax: { t: 'int', min: 1, max: 4, d: 4 }, mixMinMl: { t: 'num', min: 0.1, max: 1000, d: 1 },
     posterPaper: { t: 'enum', v: Object.keys(PPN.poster.PAPERS), d: 'A4' }, posterOrient: { t: 'enum', v: ['portrait', 'landscape'], d: 'portrait' },
     posterMargin: { t: 'num', min: 0, max: 50, d: 8 }, posterOverlap: { t: 'num', min: 0, max: 50, d: 10 }, posterContent: { t: 'enum', v: ['template', 'colored'], d: 'template' },
   };
@@ -850,7 +850,7 @@
         rec = state.mixCache.get(key);
         if (!rec) { rec = MIX.solve(row.rgb, bases, S.mixMax); state.mixCache.set(key, rec); }
       }
-      out.push({ row, rec, plan: rec ? MIX.measure(rec, row.ml, S.mixMinMl) : null });
+      out.push({ row, rec, plan: rec ? MIX.measure(rec, row.ml, S.mixMinMl, bases) : null });
       if (performance.now() - t > 40) {
         $('mixProgress').hidden = false; $('mixProgress').textContent = T('mix.working', { i: i + 1, n: rows.length });
         await U.delay(0);
@@ -926,6 +926,7 @@
     ['mixg.matT', 'ul', ['mixg.mat1', 'mixg.mat2', 'mixg.mat3', 'mixg.mat4']],
     ['mixg.syrT', 'ol', ['mixg.syr1', 'mixg.syr2', 'mixg.syr3', 'mixg.syr4', 'mixg.syr5', 'mixg.syr6']],
     ['mixg.bigT', 'ol', ['mixg.big1', 'mixg.big2', 'mixg.big3', 'mixg.big4']],
+    ['mixg.paleT', 'ul', ['mixg.pale1', 'mixg.pale2', 'mixg.pale3']],
     ['mixg.testT', 'ul', ['mixg.test1', 'mixg.test2', 'mixg.test3', 'mixg.test4']],
     ['mixg.keepT', 'ul', ['mixg.keep1', 'mixg.keep2']],
     ['mixg.safeT', 'ul', ['mixg.safe1']],

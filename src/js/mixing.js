@@ -6,7 +6,12 @@
  *
  * Model: single-constant Kubelka–Munk theory (P. Kubelka & F. Munk, "Ein Beitrag zur Optik der Farbanstriche", 1931)
  * applied to each linear-RGB channel, a common approximation of subtractive pigment mixing
- * (K/S of a mix = concentration-weighted sum of the K/S of its paints).
+ * (K/S of a mix = concentration-weighted sum of the K/S of its paints). It was checked against the classic results
+ * painters know (blue + yellow = green, magenta + yellow = red, magenta + cyan = violet, complementaries = greys and
+ * browns, yellow + black = olive, white keeps the hue); a smooth spectral reconstruction was tried and did worse
+ * (it turned yellow + ultramarine blue-grey), so it is not used.
+ * Search: for every combination of up to 4 paints the proportions are optimised continuously (compass search on
+ * log-ratios, up to 300:1 so very light tints are reachable), then turned into simple whole parts.
  * Colour difference: CIEDE2000 (CIE 142-2001), written from the formulas in G. Sharma, W. Wu & E. N. Dalal,
  * "The CIEDE2000 color-difference formula: implementation notes", Color Research & Application 30(1), 2005.
  * Base paint colours are generic approximations of common artists' acrylic pigments; real paints differ by brand,
@@ -123,24 +128,11 @@
   }
 
   // ------------------------------------------------------------------ recipe search
+  // Every combination of paints gets its best proportions from a continuous search over log-ratios (so pale tints
+  // with a lot of white are reachable), and only then are the proportions turned into small whole parts.
+  const MAX_RATIO = 300; // largest number of parts in a recipe (and so the largest ratio, 300:1)
+  const ULIM = Math.log(MAX_RATIO);
   const gcd2 = (a, b) => { while (b) { const r = a % b; a = b; b = r; } return a; };
-  /** All vectors of k positive integers whose sum is <= maxT, with their total and whether they are in lowest terms (memoised). */
-  const compCache = new Map();
-  function compositions(k, maxT) {
-    const key = k + ':' + maxT;
-    if (compCache.has(key)) return compCache.get(key);
-    const out = [], cur = new Array(k);
-    (function rec(i, left) {
-      if (i === k) {
-        let g = cur[0], tot = 0; for (const x of cur) { g = gcd2(g, x); tot += x; }
-        out.push({ p: cur.slice(), tot, prim: g === 1 });
-        return;
-      }
-      for (let p = 1; p <= left - (k - i - 1); p++) { cur[i] = p; rec(i + 1, left - p); }
-    })(0, maxT);
-    compCache.set(key, out);
-    return out;
-  }
   function combinations(n, k) {
     const out = [], cur = [];
     (function rec(start) {
@@ -149,63 +141,133 @@
     })(0);
     return out;
   }
-  // coarse pass: proportions up to 8 parts; fine pass: up to 50 parts for 2 paints (pale tints need a lot of white)
-  const COARSE_T = 8, FINE_T = [0, 1, 50, 30, 20], PART_PENALTY = 0.035;
+  /** CIEDE2000 between the target and the mix of bases[idx] in proportions w (any positive scale). */
+  function evalMix(bases, idx, w, tLab) { mixDist2(bases, idx, w, tLab); return deltaE2000(tLab, LAB); }
+  /** Proportions from log-ratios: the first paint is the reference (weight 1). */
+  const weightsOf = (u) => { const w = [1]; for (const x of u) w.push(Math.exp(x)); return w; };
+
+  /** Compass search on the log-ratios from u0; returns the best proportions found for this subset. */
+  function optimise(bases, idx, tLab, u0) {
+    let u = u0.slice(), best = evalMix(bases, idx, weightsOf(u), tLab);
+    for (let step = 1.5; step > 0.01;) {
+      let moved = false;
+      for (let i = 0; i < u.length; i++) {
+        for (const s of [step, -step]) {
+          const v = u.slice();
+          v[i] = U.clamp(v[i] + s, -ULIM, ULIM);
+          if (v[i] === u[i]) continue;
+          const e = evalMix(bases, idx, weightsOf(v), tLab);
+          if (e < best - 1e-9) { best = e; u = v; moved = true; }
+        }
+      }
+      if (!moved) step /= 2;
+    }
+    return { idx, u, dE: best };
+  }
+  /** Best start of a grid of log-ratios (coarse look at the whole range before the local search). */
+  function bestStart(bases, idx, tLab, grid) {
+    const d = idx.length - 1;
+    let best = null;
+    const cur = new Array(d);
+    (function rec(i) {
+      if (i === d) { const e = evalMix(bases, idx, weightsOf(cur), tLab); if (!best || e < best.e) best = { e, u: cur.slice() }; return; }
+      for (const g of grid) { cur[i] = g; rec(i + 1); }
+    })(0);
+    return best.u;
+  }
+
+  /** A round figure for a large part (290 rather than 286): easier to read and to measure. */
+  const roundBig = (x) => (x > 100 ? Math.round(x / 10) * 10 : x > 20 ? Math.round(x / 5) * 5 : x);
+  /**
+   * Effort of a recipe, in ΔE units: the large part is a single measure, every extra small part asks for precision.
+   * Real paints differ from the model by a few ΔE, so a simpler recipe wins unless a harder one is clearly closer.
+   */
+  const effort = (p) => {
+    let tot = 0, max = 0; for (const x of p) { tot += x; if (x > max) max = x; }
+    return 0.05 * (tot - max) + 0.003 * max + (roundBig(max) === max ? 0 : 0.2); // and 230 reads better than 229
+  };
+
+  /** Whole parts close to the proportions w (smallest part 1–3, ±1 adjustments, round big parts), scored by ΔE + effort. */
+  function wholeParts(bases, idx, w, tLab) {
+    const seen = new Set();
+    let best = null;
+    const consider = (p) => {
+      if (p.some((x) => !(x >= 1))) return;
+      let g = p[0]; for (const x of p) g = gcd2(g, x);
+      if (g > 1) p = p.map((x) => x / g);
+      const key = p.join(':');
+      if (seen.has(key)) return;
+      seen.add(key);
+      let max = 0, min = Infinity, tot = 0; for (const x of p) { tot += x; if (x > max) max = x; if (x < min) min = x; }
+      if (max > MAX_RATIO) return; // no part above 300 (it also keeps every ratio within 300:1)
+      const dE = evalMix(bases, idx, p, tLab), score = dE + effort(p);
+      if (!best || score < best.score) best = { idx, parts: p, total: tot, dE, score };
+    };
+    const wmin = Math.min(...w), wsum = w.reduce((a, x) => a + x, 0);
+    for (let m = 1; m <= 3; m++) {
+      const p = w.map((x) => Math.round((x / wmin) * m));
+      consider(p);
+      consider(p.map(roundBig));
+      for (let i = 0; i < p.length; i++) for (const s of [-1, 1]) { const q = p.slice(); q[i] += s; consider(q); }
+    }
+    for (let t = 2; t <= 24; t++) consider(w.map((x) => Math.max(1, Math.round((x / wsum) * t))));
+    return best;
+  }
 
   /**
-   * Best recipe for one target colour.
-   * Returns { idx:[base indices], parts:[ints], total, dE, mix:'#hex' } (parts reduced to lowest terms).
+   * Best recipe for one target colour, with at most maxK paints.
+   * Returns { idx:[base indices], parts:[ints], total, dE, mix:'#hex' } (parts in lowest terms, largest first).
    */
   function solve(targetRgb, bases, maxK) {
     const n = bases.length;
     if (!n) return null;
     const tLab = labRgb(targetRgb);
     const kMax = Math.max(1, Math.min(4, maxK, n));
-    const perK = [];
-    let prevTop = null;
-    for (let k = 1; k <= kMax; k++) {
-      // candidate subsets: every combination up to 3 paints; 4 paints extend the best triples
-      let subsets;
-      if (k <= 3) subsets = combinations(n, k);
+    const byScore = (a, b) => a.dE - b.dE;
+    const results = []; // per number of paints: continuous optima, best first
+    // 1 paint
+    results[1] = bases.map((b, i) => ({ idx: [i], u: [], dE: evalMix(bases, [i], [1], tLab) })).sort(byScore);
+    // 2 paints: every pair, scanned over the whole ratio range then refined
+    if (kMax >= 2) {
+      const grid = []; for (let x = -ULIM; x <= ULIM + 1e-9; x += ULIM / 12) grid.push(x);
+      results[2] = combinations(n, 2).map((idx) => optimise(bases, idx, tLab, bestStart(bases, idx, tLab, grid))).sort(byScore);
+    }
+    // 3 paints: every triple when there are not too many, otherwise the best pairs plus one more paint
+    if (kMax >= 3) {
+      let triples;
+      if (n <= 16) triples = combinations(n, 3);
       else {
-        const seen = new Set(); subsets = [];
-        for (const s of prevTop || []) for (let j = 0; j < n; j++) {
-          if (s.includes(j)) continue;
-          const t = s.concat([j]).sort((a, b) => a - b), key = t.join(',');
-          if (!seen.has(key)) { seen.add(key); subsets.push(t); }
+        const seen = new Set(); triples = [];
+        for (const r of results[2].slice(0, 24)) for (let j = 0; j < n; j++) {
+          if (r.idx.includes(j)) continue;
+          const t = r.idx.concat([j]).sort((a, b) => a - b), key = t.join(',');
+          if (!seen.has(key)) { seen.add(key); triples.push(t); }
         }
       }
-      const coarse = compositions(k, k === 1 ? 1 : COARSE_T);
-      const scored = [];
-      for (const s of subsets) {
-        let best = Infinity;
-        for (const c of coarse) { const d = mixDist2(bases, s, c.p, tLab); if (d < best) best = d; }
-        scored.push([best, s]);
+      const grid = [-4, -2, 0, 2, 4];
+      results[3] = triples.map((idx) => optimise(bases, idx, tLab, bestStart(bases, idx, tLab, grid))).sort(byScore);
+    }
+    // 4 paints: the best triples plus one more paint, starting from the triple's proportions
+    if (kMax >= 4) {
+      const seen = new Set(), quads = [];
+      for (const r of results[3].slice(0, 8)) for (let j = 0; j < n; j++) {
+        if (r.idx.includes(j)) continue;
+        const idx = r.idx.concat([j]), key = idx.slice().sort((a, b) => a - b).join(',');
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let best = null;
+        for (const s of [-4, -2, 0]) { const o = optimise(bases, idx, tLab, r.u.concat([s])); if (!best || o.dE < best.dE) best = o; }
+        quads.push(best);
       }
-      scored.sort((a, b) => a[0] - b[0]);
-      const top = scored.slice(0, k === 3 ? 12 : 6).map((x) => x[1]);
-      prevTop = top;
-      // refine the best subsets with finer proportions: fast CIE76 pre-filter, then CIEDE2000 plus a small
-      // penalty per part so that simpler recipes win when they are about as close
-      const fine = compositions(k, FINE_T[k]);
-      const s76 = new Float64Array(fine.length);
+      results[4] = quads.sort(byScore);
+    }
+    // whole parts for the best few of each size
+    const perK = [];
+    for (let k = 1; k <= kMax; k++) {
       let bestK = null;
-      for (const s of top) {
-        let min76 = Infinity;
-        for (let j = 0; j < fine.length; j++) {
-          const c = fine[j];
-          if (!c.prim) { s76[j] = Infinity; continue; } // same proportion as a smaller recipe
-          s76[j] = Math.sqrt(mixDist2(bases, s, c.p, tLab)) + PART_PENALTY * c.tot;
-          if (s76[j] < min76) min76 = s76[j];
-        }
-        for (let j = 0; j < fine.length; j++) {
-          if (s76[j] > min76 + 3) continue;
-          const c = fine[j];
-          mixDist2(bases, s, c.p, tLab);
-          const dE = deltaE2000(tLab, LAB);
-          const score = dE + PART_PENALTY * c.tot;
-          if (!bestK || score < bestK.score) bestK = { idx: s, parts: c.p, total: c.tot, dE, score };
-        }
+      for (const r of (results[k] || []).slice(0, 6)) {
+        const w = wholeParts(bases, r.idx, weightsOf(r.u), tLab);
+        if (w && (!bestK || w.score < bestK.score)) bestK = w;
       }
       if (bestK) perK.push(bestK);
     }
@@ -224,6 +286,8 @@
   // ------------------------------------------------------------------ measuring
   // smallest dose that is measured reliably with a 1 ml syringe and thick acrylic
   const MIN_DOSE = 0.1;
+  // largest colour change (CIEDE2000) accepted between the measured amounts and the recipe
+  const MEASURE_DE = 0.8;
   const TOOLS = [
     { id: 'syr1', max: 1, step: 0.05 }, { id: 'syr5', max: 5, step: 0.2 }, { id: 'syr10', max: 10, step: 0.5 },
     { id: 'syr20', max: 20, step: 1 }, { id: 'syr60', max: 60, step: 2 }, { id: 'cup250', max: 250, step: 10 },
@@ -232,27 +296,32 @@
   const toolFor = (v) => TOOLS.find((t) => v <= t.max + 1e-9);
 
   /**
-   * Turns a recipe into amounts. needMl: paint the design needs; minMl: smallest batch the user wants to mix.
-   * Returns { needMl, batchMl, partMl, items: [{ base, parts, ml, tool, step }] }.
+   * Turns a recipe into amounts. needMl: paint the design needs; minMl: smallest batch the user wants to mix;
+   * bases (optional): the prepared paints, to check that the rounded amounts still give the recipe's colour.
+   * Returns { needMl, batchMl, partMl, items: [{ base, parts, ml, tool, step }], dE } (dE: measured vs recipe).
    */
-  function measure(recipe, needMl, minMl) {
+  function measure(recipe, needMl, minMl, bases) {
     const pmin = Math.min(...recipe.parts);
     const target = Math.max(needMl, minMl || 0);
-    let batch = Math.max(target, (MIN_DOSE * recipe.total) / pmin), items, batchMl;
+    let batch = Math.max(target, (MIN_DOSE * recipe.total) / pmin), items, batchMl, dE = 0;
     const amounts = (bt) => recipe.idx.map((b, i) => {
       const v = (bt * recipe.parts[i]) / recipe.total;
       const tool = toolFor(v);
       const ml = Math.max(tool.step, Math.round(v / tool.step) * tool.step); // nearest mark keeps the proportion
       return { base: b, parts: recipe.parts[i], ml: +ml.toFixed(2), tool: tool.id, step: tool.step };
     });
-    // rounding every amount to its tool's marks can fall short of what is needed: grow the batch until it does not
-    for (let k = 0; k < 12; k++) {
+    const ref = bases ? labRgb(U.parseHex(mixHex(bases, recipe.idx, recipe.parts))) : null;
+    // rounding every amount to its tool's marks can fall short of what is needed or change the proportion (and so
+    // the colour): grow the batch until it does neither
+    for (let k = 0; k < 30; k++) {
       items = amounts(batch);
       batchMl = items.reduce((a, x) => a + x.ml, 0);
-      if (batchMl >= target - 1e-9) break;
-      batch *= Math.max(1.02, target / batchMl);
+      dE = ref ? deltaE2000(ref, labRgb(U.parseHex(mixHex(bases, items.map((x) => x.base), items.map((x) => x.ml))))) : 0;
+      const short = batchMl < target - 1e-9;
+      if (!short && dE <= MEASURE_DE) break;
+      batch *= short ? Math.max(1.02, target / batchMl) : 1.1;
     }
-    return { needMl, batchMl, partMl: batch / recipe.total, items };
+    return { needMl, batchMl, partMl: batch / recipe.total, items, dE };
   }
 
   PPN.mixing = { BASES, BASE_IDS, MAX_PAINTS, defaultPaints, pigmentOf, validatePaints, prepare, solve, measure, quality, deltaE2000, labRgb, mixHex, TOOLS };
