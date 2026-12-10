@@ -34,10 +34,14 @@
   const PRIMARY = new Set(['white', 'black', 'lemon', 'magenta', 'cyan']);
   const MAX_PAINTS = 30;
 
-  /** preset: 'basic' | 'primary' | 'all' -> [{ id, name: null, hex, on }] */
+  /** preset: 'basic' | 'primary' | 'all' -> [{ id, name: null, hex, on, strength: 1 }] */
   function defaultPaints(preset) {
-    return BASES.map(([id, hex, , basic]) => ({ id, name: null, hex, on: preset === 'all' ? true : preset === 'primary' ? PRIMARY.has(id) : !!basic }));
+    return BASES.map(([id, hex, , basic]) => ({ id, name: null, hex, on: preset === 'all' ? true : preset === 'primary' ? PRIMARY.has(id) : !!basic, strength: 1 }));
   }
+  // tinting strength of a paint compared with what its colour suggests (1 = as calculated), set with the strength test
+  const STRENGTH_MIN = 0.1, STRENGTH_MAX = 10;
+  const STRENGTH_STEPS = [0.25, 0.35, 0.5, 0.7, 1, 1.4, 2, 2.8, 4];
+  const cleanStrength = (v) => (typeof v === 'number' && isFinite(v) ? U.clamp(v, STRENGTH_MIN, STRENGTH_MAX) : 1);
   const pigmentOf = (id) => { const b = BASES.find((x) => x[0] === id); return b ? b[2] : ''; };
 
   /** Validates a list coming from a project file. Returns a clean list or null. */
@@ -49,7 +53,7 @@
       const id = typeof p.id === 'string' && BASE_IDS.includes(p.id) ? p.id : null;
       const name = typeof p.name === 'string' ? p.name.replace(/[\u0000-\u001f<>]/g, '').slice(0, 40) : null;
       if (!id && !name) return null;
-      out.push({ id, name: name || null, hex: U.hex(U.parseHex(p.hex)), on: p.on !== false });
+      out.push({ id, name: name || null, hex: U.hex(U.parseHex(p.hex)), on: p.on !== false, strength: cleanStrength(p.strength) });
     }
     return out;
   }
@@ -98,16 +102,20 @@
     return Math.sqrt(tl * tl + tc * tc + th * th + RT * tc * th);
   }
 
+  /**
+   * w: the paint's strength. In two-constant Kubelka–Munk terms it is the paint's scattering relative to white's:
+   * K/S of a mix = Σ c·w·(K/S) / Σ c·w, so a paint on its own keeps its colour while its weight in mixes changes.
+   */
   function prepare(paints) {
     return paints.map((p) => {
       const rgb = U.parseHex(p.hex);
-      return { src: p, rgb, ks: [ksOf(toLin(rgb[0])), ksOf(toLin(rgb[1])), ksOf(toLin(rgb[2]))] };
+      return { src: p, rgb, w: cleanStrength(p.strength), ks: [ksOf(toLin(rgb[0])), ksOf(toLin(rgb[1])), ksOf(toLin(rgb[2]))] };
     });
   }
-  /** Linear RGB of a mix: bases[], indices[], parts[] */
+  /** Linear RGB of a mix: bases[], indices[], parts[] (volumes) */
   function mixLin(bases, idx, parts) {
     let r = 0, g = 0, b = 0, t = 0;
-    for (let i = 0; i < idx.length; i++) { const k = bases[idx[i]].ks, p = parts[i]; r += p * k[0]; g += p * k[1]; b += p * k[2]; t += p; }
+    for (let i = 0; i < idx.length; i++) { const B = bases[idx[i]], k = B.ks, p = parts[i] * B.w; r += p * k[0]; g += p * k[1]; b += p * k[2]; t += p; }
     return [rOf(r / t), rOf(g / t), rOf(b / t)];
   }
   function mixHex(bases, idx, parts) { const m = mixLin(bases, idx, parts); return U.hex(m.map(toSrgb)); }
@@ -117,7 +125,7 @@
   /** Squared CIE76 distance between the mix and `t` (Lab); fills LAB with the mix colour. */
   function mixDist2(bases, idx, parts, t) {
     let r = 0, g = 0, b = 0, s = 0;
-    for (let i = 0; i < idx.length; i++) { const k = bases[idx[i]].ks, p = parts[i]; r += p * k[0]; g += p * k[1]; b += p * k[2]; s += p; }
+    for (let i = 0; i < idx.length; i++) { const B = bases[idx[i]], k = B.ks, p = parts[i] * B.w; r += p * k[0]; g += p * k[1]; b += p * k[2]; s += p; }
     r = rOf(r / s); g = rOf(g / s); b = rOf(b / s);
     const fx = fLab((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
     const fy = fLab(0.2126729 * r + 0.7151522 * g + 0.072175 * b);
@@ -324,5 +332,30 @@
     return { needMl, batchMl, partMl: batch / recipe.total, items, dE };
   }
 
-  PPN.mixing = { BASES, BASE_IDS, MAX_PAINTS, defaultPaints, pigmentOf, validatePaints, prepare, solve, measure, quality, deltaE2000, labRgb, mixHex, TOOLS };
+  // ------------------------------------------------------------------ strength test
+  /** Colour of the test mix: 1 part of the paint (with strength w) and ratio parts of white. */
+  function tint(paintHex, whiteHex, ratio, w) {
+    const b = prepare([{ hex: whiteHex, strength: 1 }, { hex: paintHex, strength: w }]);
+    return mixHex(b, [0, 1], [ratio, 1]);
+  }
+  /** Strength that best explains the user's dried test swatch; dE tells how well it fits at all. */
+  function fitStrength(paintHex, whiteHex, ratio, swatchHex) {
+    const t = labRgb(U.parseHex(swatchHex));
+    const err = (lw) => deltaE2000(t, labRgb(U.parseHex(tint(paintHex, whiteHex, ratio, Math.exp(lw)))));
+    let lo = Math.log(STRENGTH_MIN), hi = Math.log(STRENGTH_MAX);
+    // coarse scan, then golden-section search around the best point
+    let best = lo, bestE = Infinity;
+    for (let i = 0; i <= 40; i++) { const x = lo + ((hi - lo) * i) / 40, e = err(x); if (e < bestE) { bestE = e; best = x; } }
+    const step = (hi - lo) / 40;
+    let a = Math.max(lo, best - step), c = Math.min(hi, best + step);
+    const g = (Math.sqrt(5) - 1) / 2;
+    for (let i = 0; i < 30; i++) {
+      const x1 = c - g * (c - a), x2 = a + g * (c - a);
+      if (err(x1) < err(x2)) c = x2; else a = x1;
+    }
+    const lw = (a + c) / 2, w = Math.exp(lw);
+    return { w: +w.toFixed(2), dE: err(lw) };
+  }
+
+  PPN.mixing = { BASES, BASE_IDS, MAX_PAINTS, defaultPaints, pigmentOf, validatePaints, prepare, solve, measure, quality, deltaE2000, labRgb, mixHex, TOOLS, STRENGTH_STEPS, tint, fitStrength };
 })(window.PPN = window.PPN || {});

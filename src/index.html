@@ -421,6 +421,27 @@
   <button type="button" class="small-btn" id="btnForget" data-i18n="priv.forget">Olvidar preferencias guardadas</button>
 </dialog>
 
+<dialog id="dlgStrength" class="dlg">
+  <div class="dlg-head"><h2 id="strTitle">Prueba de fuerza</h2><button type="button" class="ghost" data-close aria-label="×">×</button></div>
+  <p class="small" data-i18n="str.intro">Cada marca tiñe distinto, sobre todo las témperas. Con esta prueba las recetas se ajustan a cuánto tiñe tu pintura al mezclarla con blanco.</p>
+  <label class="str-ratio"><span data-i18n="str.ratio">Mezcla de prueba</span>
+    <select id="strRatio">
+      <option value="4" data-i18n="str.r4">1 parte + 4 de blanco (pinturas que tiñen poco: ocre, siena…)</option>
+      <option value="10" data-i18n="str.r10" selected>1 parte + 10 de blanco</option>
+      <option value="25" data-i18n="str.r25">1 parte + 25 de blanco (pinturas muy fuertes: cian, magenta, negro)</option>
+    </select></label>
+  <ol class="small str-steps">
+    <li id="strStep1"></li>
+    <li data-i18n="str.step2">Remueve bien, pinta una muestra en papel y déjala secar del todo.</li>
+    <li data-i18n="str.step3">A la luz del día, compárala con estas muestras y pulsa la más parecida.</li>
+  </ol>
+  <div class="str-ladder" id="strLadder" role="radiogroup"></div>
+  <p class="str-ends small muted"><span data-i18n="str.less">← tiñe menos</span><span data-i18n="str.more">tiñe más →</span></p>
+  <label class="str-pick"><span data-i18n="str.pick">¿Ninguna se parece del todo? Elige el color de tu muestra:</span><input type="color" id="strPick"></label>
+  <p class="small" id="strNow" role="status"></p>
+  <button type="button" class="small-btn" id="btnStrReset" data-i18n="str.reset">Restablecer (como se calcula)</button>
+</dialog>
+
 <dialog id="dlgInstall" class="dlg">
   <div class="dlg-head"><h2 data-i18n="inst.title">Instalar como app</h2><button type="button" class="ghost" data-close aria-label="×">×</button></div>
   <p class="small" data-i18n="inst.intro">La app hace lo mismo que esta página y también funciona sin conexión. No pide cuentas ni envía nada: tus fotos y diseños se quedan en tu equipo.</p>

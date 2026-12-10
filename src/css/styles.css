@@ -240,6 +240,18 @@ button.ghost { background: transparent; }
 .mix-base input[type="text"] { flex: 1; min-width: 0; padding: 3px 6px; }
 .mix-base .pig { color: var(--muted); font-size: 11.5px; }
 .mix-base .del { padding: 1px 7px; font-size: 13px; }
+.mix-base .str-btn { margin-left: auto; padding: 1px 8px; font-size: 12px; flex: none; }
+.mix-base .str-btn.set { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+.str-ratio { margin: 8px 0 4px; }
+.str-steps { padding-left: 20px; margin: 6px 0; }
+.str-ladder { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 6px; margin: 8px 0 2px; }
+.str-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; background: var(--panel-2); }
+.str-opt.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.str-sw { width: 40px; height: 40px; border-radius: 6px; border: 1px solid rgba(0, 0, 0, .25); }
+.str-val { font-size: 11.5px; }
+.str-ends { display: flex; justify-content: space-between; margin: 0 0 10px; }
+.str-pick { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 4px 0; }
+.str-pick input[type="color"] { width: 54px; flex: none; }
 .mix-summary { margin: 4px 0 10px; font-size: 13.5px; }
 .mix-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
 .mix-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }

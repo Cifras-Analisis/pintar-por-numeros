@@ -904,7 +904,8 @@
       const col = U.el('input', { type: 'color', value: p.hex, 'aria-label': paintName(p) });
       col.addEventListener('change', () => { if (U.parseHex(col.value)) { p.hex = col.value.toLowerCase(); mixesChanged(true); } });
       const row = U.el('div', { class: 'mix-base' }, cb, col);
-      if (p.id) row.append(U.el('span', { text: paintName(p) }), U.el('span', { class: 'pig', text: MIX.pigmentOf(p.id) }));
+      const str = p.id === 'white' ? null : strengthButton(p);
+      if (p.id) row.append(U.el('span', { text: paintName(p) }), U.el('span', { class: 'pig', text: MIX.pigmentOf(p.id) }), str || '');
       else {
         const name = U.el('input', { type: 'text', value: p.name, maxlength: '40', 'aria-label': T('mix.nameAria') });
         name.addEventListener('change', () => {
@@ -914,12 +915,61 @@
         });
         const del = U.el('button', { type: 'button', class: 'del small-btn', 'aria-label': T('mix.remove'), title: T('mix.remove'), text: '×' });
         del.addEventListener('click', () => { state.mixPaints.splice(i, 1); renderMixBases(); mixesChanged(true); });
-        row.append(name, del);
+        row.append(name, str, del);
       }
       return row;
     }));
     renderMixCount();
   }
+  // ---------- strength test: how strongly each paint tints, compared with what its colour suggests
+  let strPaint = null;
+  const whitePaint = () => state.mixPaints.find((p) => p.id === 'white');
+  const strengthOf = (p) => (typeof p.strength === 'number' && isFinite(p.strength) ? p.strength : 1);
+  function strengthButton(p) {
+    const w = strengthOf(p), set = Math.abs(w - 1) > 0.005;
+    const b = U.el('button', { type: 'button', class: 'small-btn str-btn' + (set ? ' set' : ''), title: T('mix.strengthAria', { name: paintName(p) }),
+      'aria-label': T('mix.strengthAria', { name: paintName(p) }), text: set ? '×' + I.num(w, 2) : T('mix.strength') });
+    b.addEventListener('click', () => openStrength(p));
+    return b;
+  }
+  function openStrength(p) {
+    if (!whitePaint()) { msg(T('str.needWhite'), 'err'); return; }
+    strPaint = p;
+    renderStrength();
+    const d = $('dlgStrength');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  function strengthText(w) { return T('str.now', { v: I.num(w, 2), desc: T(Math.abs(w - 1) < 0.05 ? 'str.same' : w < 1 ? 'str.weaker' : 'str.stronger') }); }
+  function renderStrength(note) {
+    const p = strPaint, white = whitePaint();
+    if (!p || !white) return;
+    const ratio = +$('strRatio').value, cur = strengthOf(p);
+    $('strTitle').textContent = T('str.title', { name: paintName(p) });
+    $('strStep1').textContent = T('str.step1', { name: paintName(p), n: ratio, a: I.num(0.5, 1), b: I.num(0.5 * ratio, 1) });
+    const near = MIX.STRENGTH_STEPS.reduce((best, w) => (Math.abs(Math.log(w / cur)) < Math.abs(Math.log(best / cur)) ? w : best), 1);
+    const exact = Math.abs(Math.log(near / cur)) < 0.01;
+    $('strLadder').replaceChildren(...MIX.STRENGTH_STEPS.map((w) => {
+      const hex = MIX.tint(p.hex, white.hex, ratio, w), on = exact && w === near;
+      const sw = U.el('span', { class: 'str-sw' });
+      sw.style.background = hex;
+      const b = U.el('button', { type: 'button', class: 'str-opt' + (on ? ' on' : ''), role: 'radio', 'aria-checked': String(on), title: hex,
+        'aria-label': w === 1 ? T('str.calc') : '×' + I.num(w, 2) }, sw, U.el('span', { class: 'str-val', text: w === 1 ? T('str.calc') : '×' + I.num(w, 2) }));
+      b.addEventListener('click', () => setStrength(w));
+      return b;
+    }));
+    $('strPick').value = MIX.tint(p.hex, white.hex, ratio, cur);
+    $('strNow').textContent = note || strengthText(cur);
+  }
+  function setStrength(w) {
+    if (!strPaint) return;
+    // the list may have been rebuilt (preset, project): work on the paint that is in it now
+    if (!state.mixPaints.includes(strPaint)) strPaint = strPaint.id ? state.mixPaints.find((p) => p.id === strPaint.id) : null;
+    if (!strPaint) return;
+    strPaint.strength = w;
+    renderStrength(T('str.saved', { name: paintName(strPaint), v: I.num(w, 2) }) + ' ' + strengthText(w));
+    renderMixBases(); mixesChanged(true);
+  }
+
   const GUIDE = [
     ['mixg.readT', 'p', ['mixg.read1', 'mixg.read2']],
     ['mixg.toolsT', 'tools'],
@@ -974,7 +1024,7 @@
       U.el('p', { text: T('mix.summary', { n: res.out.length, need: fmtVol(need), prep: fmtVol(prep), cov: S.coverage, coats: S.coats, m: S.margin }) }),
       U.el('p', { class: 'small', text: T('mix.disclaimer') }),
       U.el('h3', { text: T('mix.bases') }),
-      U.el('div', { class: 'print-bases' }, ...res.paints.map((p) => U.el('span', null, swatch(p.hex, true), ' ' + paintName(p)))),
+      U.el('div', { class: 'print-bases' }, ...res.paints.map((p) => U.el('span', null, swatch(p.hex, true), ' ' + paintName(p) + (Math.abs(strengthOf(p) - 1) > 0.005 ? ` (${T('mix.strength').toLowerCase()} ×${I.num(strengthOf(p), 2)})` : '')))),
       U.el('div', { class: 'mix-list' }, ...res.out.map((x) => mixCard(x, res.paints))),
       guide));
     PPN.poster.setPageRule('@page { margin: 12mm; }');
@@ -1001,14 +1051,24 @@
   }
   function initMix() {
     renderMixBases(); renderMixGuide($('mixGuide'));
+    $('strRatio').addEventListener('change', () => renderStrength());
+    $('strPick').addEventListener('change', () => {
+      const white = whitePaint();
+      if (!strPaint || !white) return;
+      const f = MIX.fitStrength(strPaint.hex, white.hex, +$('strRatio').value, $('strPick').value);
+      if (f.dE > 6) { $('strNow').textContent = T('str.far', { d: I.num(f.dE, 1) }); return; }
+      setStrength(f.w);
+    });
+    $('btnStrReset').addEventListener('click', () => setStrength(1));
     document.querySelectorAll('[data-mixpreset]').forEach((b) => b.addEventListener('click', () => {
-      const own = state.mixPaints.filter((p) => !p.id);
-      state.mixPaints = MIX.defaultPaints(b.dataset.mixpreset).concat(own);
+      const own = state.mixPaints.filter((p) => !p.id), before = new Map(state.mixPaints.filter((p) => p.id).map((p) => [p.id, p]));
+      // a preset only chooses which paints are on: colours and strengths the user set are kept
+      state.mixPaints = MIX.defaultPaints(b.dataset.mixpreset).map((d) => { const o = before.get(d.id); return o ? Object.assign(d, { hex: o.hex, strength: strengthOf(o) }) : d; }).concat(own);
       renderMixBases(); mixesChanged(true);
     }));
     $('btnMixAdd').addEventListener('click', () => {
       if (state.mixPaints.length >= MIX.MAX_PAINTS) { msg(T('mix.tooMany', { n: MIX.MAX_PAINTS }), 'err'); return; }
-      state.mixPaints.push({ id: null, name: `${T('mix.newPaint')} ${state.mixPaints.filter((p) => !p.id).length + 1}`, hex: '#808080', on: true });
+      state.mixPaints.push({ id: null, name: `${T('mix.newPaint')} ${state.mixPaints.filter((p) => !p.id).length + 1}`, hex: '#808080', on: true, strength: 1 });
       $('mixBasesBox').open = true; renderMixBases(); mixesChanged(true);
       const inputs = $('mixBaseList').querySelectorAll('input[type="text"]');
       if (inputs.length) inputs[inputs.length - 1].focus();
@@ -1100,6 +1160,7 @@
     if (state.result) renderAll();
     refreshCropUi();
     renderMixBases(); renderMixGuide($('mixGuide')); if (!$('tab-mix').hidden) renderMixes();
+    if ($('dlgStrength').open) renderStrength();
     renderInstallStatus();
   }
 
