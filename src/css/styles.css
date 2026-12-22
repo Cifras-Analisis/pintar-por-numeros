@@ -354,4 +354,5 @@ td.num { font-variant-numeric: tabular-nums; }
   .sheet:last-child { break-after: auto; page-break-after: auto; }
   .sheet svg { display: block; }
   .sheet.legend-sheet { page: ppnlegend; }
+  .sheet.mix-sheet { page: ppnmix; }
 }

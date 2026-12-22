@@ -40,8 +40,8 @@
   }
 
   /**
-   * Prints whole SVG pages at their real size (one sheet per entry): [{ svg, w, h, legend }].
-   * The first page sets the paper size; a legend page uses its own named page size.
+   * Prints whole SVG pages at their real size (one sheet per entry): [{ svg, w, h, legend, mix }].
+   * The first page sets the paper size; legend and mixing pages use their own named page sizes.
    */
   function printPages(list) {
     const area = document.getElementById('printArea');
@@ -50,7 +50,7 @@
       const doc = new DOMParser().parseFromString(pg.svg, 'image/svg+xml');
       const src = doc.documentElement;
       if (src.nodeName !== 'svg') throw new Error('svg');
-      const sheet = U.el('div', { class: 'sheet' + (pg.legend ? ' legend-sheet' : '') });
+      const sheet = U.el('div', { class: 'sheet' + (pg.legend ? ' legend-sheet' : pg.mix ? ' mix-sheet' : '') });
       sheet.style.width = n(pg.w) + 'mm'; sheet.style.height = n(pg.h) + 'mm';
       const svg = document.importNode(src, true);
       svg.setAttribute('width', n(pg.w) + 'mm'); svg.setAttribute('height', n(pg.h) + 'mm');
@@ -60,6 +60,8 @@
     const rules = [`@page { size: ${n(list[0].w)}mm ${n(list[0].h)}mm; margin: 0; }`];
     const lg = list.find((p) => p.legend);
     if (lg) rules.push(`@page ppnlegend { size: ${n(lg.w)}mm ${n(lg.h)}mm; margin: 0; }`);
+    const mx = list.find((p) => p.mix);
+    if (mx) rules.push(`@page ppnmix { size: ${n(mx.w)}mm ${n(mx.h)}mm; margin: 0; }`);
     setPageRule(rules);
     document.body.classList.add('printing-poster');
     const done = () => { document.body.classList.remove('printing-poster'); area.replaceChildren(); window.removeEventListener('afterprint', done); };

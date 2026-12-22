@@ -38,7 +38,7 @@
     coverage: { t: 'num', min: 10, max: 1000, d: 100 }, coats: { t: 'int', min: 1, max: 10, d: 2 }, margin: { t: 'num', min: 0, max: 100, d: 10 },
     legendInSvg: { t: 'bool', d: false }, cutColor: { t: 'color', d: '#ff0000' }, pngDpi: { t: 'enum', v: ['72', '100', '150', '200', '300', '600'], d: '150' },
     projImage: { t: 'bool', d: true },
-    pdfContent: { t: 'enum', v: ['template', 'colored'], d: 'template' }, pdfLegend: { t: 'bool', d: true },
+    pdfContent: { t: 'enum', v: ['template', 'colored'], d: 'template' }, pdfLegend: { t: 'bool', d: true }, pdfMix: { t: 'bool', d: true },
     mixMax: { t: 'int', min: 1, max: 4, d: 4 }, mixMinMl: { t: 'num', min: 0.1, max: 1000, d: 1 },
     posterPaper: { t: 'enum', v: Object.keys(PPN.poster.PAPERS), d: 'A4' }, posterOrient: { t: 'enum', v: ['portrait', 'landscape'], d: 'portrait' },
     posterMargin: { t: 'num', min: 0, max: 50, d: 8 }, posterOverlap: { t: 'num', min: 0, max: 50, d: 10 }, posterContent: { t: 'enum', v: ['template', 'colored'], d: 'template' },
@@ -356,7 +356,7 @@
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'btnSavePdf', 'btnPrintReal'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'pdfMix', 'btnSavePdf', 'btnPrintReal'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -769,8 +769,8 @@
   }
 
   // ------------------------------------------------------------------ real-size PDF: save as… / print
-  /** SVG pages for the real-size PDF or print: the design at its size, then the legend sheet if chosen. */
-  function realPages(forPrint) {
+  /** SVG pages for the real-size PDF or print: the design at its size, then the legend and the mixing pages if chosen. */
+  async function realPages(forPrint) {
     const colored = S.pdfContent === 'colored';
     const o = variantOpts(colored ? 'colored' : 'template');
     o.layers.legend = false; o.legendRows = null;
@@ -781,7 +781,26 @@
       const sheet = PPN.render.legendSheet(rowsNow(), { subtitle: legendSub(), footer: T('legend.footer') });
       pages.push({ svg: sheet.svg, w: sheet.W, h: sheet.H, legend: true });
     }
+    // without base paints there is nothing to mix: the rest of the document is still made
+    if (S.pdfMix && state.mixPaints.some((p) => p.on) && await readyMixes()) {
+      for (const m of mixPages()) pages.push({ svg: m.svg, w: m.W, h: m.H, mix: true });
+    }
     return pages;
+  }
+  /** The recipes as printable A4 pages: what to mix, how much and with which tool for every number. */
+  function mixPages() {
+    const res = state.mixRes, r = state.result;
+    const items = res.out.map(({ row, rec, plan }) => ({
+      number: row.number, hex: row.hex, mix: rec.mix, quality: T('mix.q' + MIX.quality(rec.dE)),
+      prep: T('mixs.prep', { v: fmtVol(plan.batchMl) }), need: T('mixs.need', { v: fmtVol(row.ml) }),
+      paints: plan.items.map((it) => ({ hex: res.paints[it.base].hex, ml: fmtMl(it.ml, it.step), name: paintName(res.paints[it.base]),
+        parts: plan.items.length === 1 ? T('mixs.single') : `${it.parts} ${T(it.parts === 1 ? 'mix.part' : 'mix.parts')}`, tool: T('tool.' + it.tool) })),
+    }));
+    return PPN.render.mixSheets(items, {
+      title: T('mixs.title'), notes: [T('mixs.note1'), T('mixs.note2'), T('mixs.note3')], footer: T('legend.footer'),
+      subtitle: T('mixs.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, n: items.length, cov: S.coverage, coats: S.coats, m: S.margin }),
+      page: (i, n) => T('mixs.page', { i, n }),
+    });
   }
   /** "Save as…": the system dialog to choose folder and name (File System Access), else a normal download. */
   async function savePdf() {
@@ -799,7 +818,7 @@
     }
     setBusy(true); progress('render', 0.5); msg(T('msg.pdfBuilding'));
     try {
-      const blob = await PPN.pdf.fromSvgs(realPages(false).map((p) => p.svg), { title: T('app.title') });
+      const blob = await PPN.pdf.fromSvgs((await realPages(false)).map((p) => p.svg), { title: T('app.title') });
       if (handle) {
         const w = await handle.createWritable();
         await w.write(blob); await w.close();
@@ -808,9 +827,9 @@
     } catch (e) { console.error(e); msg(errText(e), 'err'); } finally { setBusy(false); }
   }
   /** Print: the browser's print dialog with the page already at the artwork's real size. */
-  function printReal() {
+  async function printReal() {
     if (!state.result) { msg(T('msg.needResult'), 'err'); return; }
-    try { msg(T('msg.printing')); PPN.poster.printPages(realPages(true)); } catch (e) { console.error(e); msg(errText(e), 'err'); }
+    try { msg(T('msg.printing')); PPN.poster.printPages(await realPages(true)); } catch (e) { console.error(e); msg(errText(e), 'err'); }
   }
 
   // ------------------------------------------------------------------ paint mixing guide

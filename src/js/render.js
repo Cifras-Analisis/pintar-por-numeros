@@ -159,6 +159,61 @@
     return { svg: s, W, H };
   }
 
+  /** Text cut with "…" so that it fits in `max` mm at the given font size. */
+  let ruler = null;
+  function fitText(text, size, max, bold) {
+    if (!ruler) ruler = document.createElement('canvas').getContext('2d');
+    ruler.font = (bold ? 'bold ' : '') + '100px Arial, Helvetica, sans-serif';
+    const w = (t) => (ruler.measureText(t).width * size) / 100;
+    let t = String(text);
+    if (w(t) <= max) return t;
+    while (t.length > 1 && w(t + '…') > max) t = t.slice(0, -1);
+    return t.trimEnd() + '…';
+  }
+
+  /**
+   * Paint-mixing pages (A4, as many as needed), one row per number:
+   * items: [{ number, hex, mix, quality, prep, need, paints: [{ hex, ml, name, parts, tool }] }] with texts already formatted.
+   * o: { title, subtitle, notes: [text], footer, page: (i, n) => text }
+   */
+  function mixSheets(items, o) {
+    const W = 210, H = 297, left = 12, right = 198, top = 42, rowH = 17.5, colX = 55, colW = 36;
+    const perPage = Math.floor((H - 14 - top) / rowH), count = Math.max(1, Math.ceil(items.length / perPage));
+    const txt = (x, y, size, text, extra) => `<text x="${n(x)}" y="${n(y)}" font-size="${size}"${extra || ''}>${U.escXml(text)}</text>`;
+    const BOLD = ' font-weight="bold"', GREY = ' fill="#555"';
+    const box = (x, y, w, h, hex) => `<rect x="${n(x)}" y="${n(y)}" width="${w}" height="${h}" rx="0.8" fill="${hex}" stroke="#666" stroke-width="0.2"/>`;
+    const pages = [];
+    for (let p = 0; p < count; p++) {
+      let s = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="${FONT}">\n`;
+      s += `<rect width="${W}" height="${H}" fill="#ffffff"/>\n`;
+      s += txt(left, 14, 6, o.title, BOLD) + txt(right, 14, 3, o.page(p + 1, count), GREY + ' text-anchor="end"');
+      s += txt(left, 20, 3, fitText(o.subtitle, 3, right - left), GREY);
+      o.notes.forEach((t, i) => { s += txt(left, 25.5 + i * 3.6, 2.7, fitText(t, 2.7, right - left), GREY); });
+      s += '\n';
+      items.slice(p * perPage, (p + 1) * perPage).forEach((it, i) => {
+        const y = top + i * rowH;
+        s += `<line x1="${left}" x2="${right}" y1="${n(y)}" y2="${n(y)}" stroke="#ddd" stroke-width="0.2"/>`;
+        s += txt(left, y + 7, 4.6, String(it.number), BOLD);
+        // colour of the number -> colour expected from the mix (arrow drawn: the PDF font has no arrow)
+        s += box(23, y + 2, 11, 6, it.hex) + box(39, y + 2, 11, 6, it.mix);
+        s += `<path d="M35 ${n(y + 5)}H38M37 ${n(y + 4.2)}L38 ${n(y + 5)}L37 ${n(y + 5.8)}" fill="none" stroke="#666" stroke-width="0.3"/>`;
+        [it.quality, it.prep, it.need].forEach((t, k) => { s += txt(23, y + 10.8 + k * 2.6, 2.3, fitText(t, 2.3, colX - 25), GREY); });
+        it.paints.forEach((q, k) => {
+          const x = colX + k * colW, tw = colW - 7;
+          s += box(x, y + 2, 4.5, 4.5, q.hex);
+          s += txt(x + 6, y + 5.6, 3.8, q.ml, BOLD);
+          s += txt(x + 6, y + 9.2, 2.55, fitText(q.name, 2.55, tw));
+          s += txt(x + 6, y + 12.2, 2.3, fitText(q.parts, 2.3, tw), GREY);
+          s += txt(x + 6, y + 15, 2.3, fitText(q.tool, 2.3, tw), GREY);
+        });
+        s += '\n';
+      });
+      s += txt(left, H - 8, 2.6, o.footer || '', ' fill="#777"') + '\n</svg>\n';
+      pages.push({ svg: s, W, H });
+    }
+    return pages;
+  }
+
   // ---------- PNG ----------
   const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
   const crc32 = (bytes) => { let c = 0xFFFFFFFF; for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
@@ -201,5 +256,5 @@
     return { w, h, dpi: Math.round(d), reduced };
   }
 
-  PPN.render = { svg, paletteRows, legendSheet, svgToPng, pngSize, fontFor };
+  PPN.render = { svg, paletteRows, legendSheet, mixSheets, svgToPng, pngSize, fontFor };
 })(window.PPN = window.PPN || {});
