@@ -366,7 +366,7 @@
   function buildModel(tiles, topo, color, palette, merge, s) {
     const n = tiles.length;
     const regions = [];
-    const segs = [];
+    const segs = [], colourSegs = []; // colourSegs: only where the colour changes (coloured view of separate pieces)
     const precision = Math.max(0.05, s / 10);
     if (merge) {
       const { comp, count } = components(n, topo.nbr, color);
@@ -393,10 +393,17 @@
         for (const piece of tiles[t].pieces) { d += U.polylineD(piece, true); const a = U.polyArea(piece); if (a > bigA) { bigA = a; big = piece; } }
         regions.push({ c: color[t], d, area: tiles[t].area, label: label([big], precision) });
       }
-      for (const e of topo.edges) if (!e.internal) segs.push([e.x1, e.y1, e.x2, e.y2]);
+      for (const e of topo.edges) {
+        if (e.internal) continue;
+        const sgm = [e.x1, e.y1, e.x2, e.y2];
+        segs.push(sgm);
+        if (e.b < 0 || color[e.a] !== color[e.b]) colourSegs.push(sgm);
+      }
     }
-    const outlines = U.chainSegments(segs).map((l) => U.polylineD(l, false));
-    return { colors: palette, regions, outlines };
+    const lines = (list) => U.chainSegments(list).map((l) => U.polylineD(l, false));
+    const outlines = lines(segs), colourOutlines = merge ? null : lines(colourSegs);
+    // separate pieces: every number is sized the same way, so the drawing gives no hint of the picture
+    return { colors: palette, regions, outlines, colourOutlines, uniform: !merge };
   }
 
   // ------------------------------------------------------------------ main entry
@@ -434,7 +441,7 @@
       const q = await PPN.palette.quantize(colours, weights, o, token);
       progress('labels', 0.9);
       const makeModel = (palette, assign) => ({
-        kind: 'circles', colors: palette, outlines: [],
+        kind: 'circles', colors: palette, outlines: [], uniform: true,
         regions: circles.map((c, i) => ({ c: assign[i], circle: c, area: weights[i], label: { x: c[0], y: c[1], box: c[2] * Math.SQRT2 } })),
       });
       const mergeCircles = async function (fi, ti) {
@@ -456,19 +463,22 @@
       const fp = PPN.frames.polygon(frame.shape, W, H, frame.opt);
       const areaFrame = U.polyArea(fp);
       const N = Math.max(8, Math.min(maxTiles, Math.round(areaFrame / (s * s))));
-      let seeds = makeSeeds(input, W, H, N, U.clamp(o.edgeFocus || 0, 0, 1), rand);
+      // smaller cells along the photo's edges would trace the picture: only when equal colours are merged anyway
+      let seeds = makeSeeds(input, W, H, N, o.merge ? U.clamp(o.edgeFocus || 0, 0, 1) : 0, rand);
       U.check(token);
+      // even out the points (Lloyd); separate low-poly pieces need it too, or many would be slivers with no room for a number
+      const rounds = shape === 'voronoi' ? o.relax | 0 : o.merge ? 0 : 4;
+      for (let it = 0; it < rounds; it++) {
+        const vor = window.d3.Delaunay.from(seeds).voronoi([0, 0, W, H]);
+        seeds = seeds.map((p, i) => {
+          const cell = vor.cellPolygon(i);
+          if (!cell) return p;
+          const c = U.polyCentroid(cell.slice(0, -1));
+          return U.pointInPoly(c[0], c[1], fp) ? c : p;
+        });
+        await U.delay(0); U.check(token); progress('tiles', 0.1 + 0.1 * it / Math.max(1, rounds));
+      }
       if (shape === 'voronoi') {
-        for (let it = 0; it < (o.relax | 0); it++) {
-          const vor = window.d3.Delaunay.from(seeds).voronoi([0, 0, W, H]);
-          seeds = seeds.map((p, i) => {
-            const cell = vor.cellPolygon(i);
-            if (!cell) return p;
-            const c = U.polyCentroid(cell.slice(0, -1));
-            return U.pointInPoly(c[0], c[1], fp) ? c : p;
-          });
-          await U.delay(0); U.check(token); progress('tiles', 0.1 + 0.1 * it);
-        }
         const vor = window.d3.Delaunay.from(seeds).voronoi([0, 0, W, H]);
         polys = [];
         for (let i = 0; i < seeds.length; i++) { const cell = vor.cellPolygon(i); if (cell && cell.length > 3) polys.push(cell.slice(0, -1)); }

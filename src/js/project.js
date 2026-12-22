@@ -47,6 +47,8 @@
         if (v === undefined) rejected.push(k); else settings[k] = v;
       }
     }
+    // projects saved before the 'areas' option: keep them as they were
+    if (schema.areas && settings.areas === undefined && data.settings && typeof data.settings.merge === 'boolean') settings.areas = data.settings.merge ? 'merged' : 'split';
     const customPalette = [];
     if (Array.isArray(data.customPalette)) {
       for (const c of data.customPalette.slice(0, PPN.palette.MAX_COLORS)) {

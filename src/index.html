@@ -155,10 +155,11 @@
       <summary><span class="step"></span><span data-i18n="sec.shapes">Formas base</span></summary>
       <label><span data-i18n="shape.type">Forma de las piezas</span>
         <select id="shape"></select></label>
+      <label class="mode-merge"><span data-i18n="shape.areas">Zonas del mismo color</span>
+        <select id="areas"><option value="split" data-i18n="shape.areasSplit">Divididas en piezas pequeñas (no dan pistas de la imagen)</option><option value="merged" data-i18n="shape.areasMerged">Unidas en zonas grandes (menos números)</option></select></label>
       <div class="mode-tiles adv">
         <label><span id="tileLabel" data-i18n="shape.size">Tamaño de pieza (mm)</span><input type="number" id="tileMm" min="0.5" max="2000" step="any"></label>
         <p class="muted small" id="tileInfo"></p>
-        <label class="check mode-merge"><input type="checkbox" id="merge"><span data-i18n="shape.merge">Unir piezas vecinas del mismo color</span></label>
         <div class="grid2">
           <label class="mode-merge"><span data-i18n="shape.despeckle">Limpiar grupos menores de (piezas)</span><input type="number" id="despeckle" min="0" max="50" step="1"></label>
           <label class="mode-edge"><span data-i18n="shape.edge">En el borde del cuadro</span>

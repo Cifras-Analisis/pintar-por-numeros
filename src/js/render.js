@@ -84,7 +84,7 @@
         const list = result.regions.map((r) => `<circle cx="${n(r.circle[0])}" cy="${n(r.circle[1])}" r="${n(r.circle[2])}"/>`);
         for (let i = 0; i < list.length; i += 2000) parts.push(list.slice(i, i + 2000).join('') + '\n');
       } else {
-        const ol = result.outlines;
+        const ol = (o.colourOutlines && result.colourOutlines) || result.outlines;
         for (let i = 0; i < ol.length; i += 400) parts.push(`<path d="${ol.slice(i, i + 400).join('')}"/>\n`);
       }
       parts.push('</g>\n');
@@ -92,10 +92,11 @@
     // ---- numbers
     if (L.labels) {
       parts.push(layer('layer-labels', t('layer.labels'), ` font-family="${FONT}" text-anchor="middle"${o.autoContrast ? '' : ` fill="${o.labelColor}"`}`));
+      const widest = Math.max(...o.numbering.num);
       for (const r of result.regions) {
         if (!r.label) continue;
         const num = o.numbering.num[r.c];
-        const fs = fontFor(r.label.box, num, o);
+        const fs = fontFor(r.label.box, result.uniform ? widest : num, o);
         const fill = o.autoContrast ? ` fill="${textColorFor(result.colors[r.c], o)}"` : '';
         parts.push(`<text x="${n(r.label.x)}" y="${n(r.label.y + fs * 0.35)}" font-size="${n(fs)}"${fill}>${num}</text>`);
       }

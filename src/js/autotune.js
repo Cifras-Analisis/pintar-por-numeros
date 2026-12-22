@@ -39,6 +39,9 @@
     return { mean, std, colorful, texture: texture / cnt, edges: edges / cnt, width: bmp.width, height: bmp.height };
   }
 
+  // size factor per shape so that the inside of a piece fits a two-digit number
+  const SPLIT_SIZE = { triangle: 1.35, rhombus: 1.2, octagon: 1.2, brick: 1.1, lowpoly: 1.45 };
+
   /** Suggested number of colours for a new photo (the user can change it). */
   function suggestColors(st) {
     return Math.round(U.clamp(10 + st.colorful / 5 + st.edges * 60, 10, 36));
@@ -46,7 +49,7 @@
 
   /**
    * Returns { values: {settingKey: value}, notes: [[i18nKey, vars], ...] } for the given stats and user choices.
-   * choice: { W, H, colors, shape }
+   * choice: { W, H, colors, shape, areas }
    */
   function derive(st, choice) {
     const v = {}, notes = [];
@@ -72,11 +75,14 @@
     // pieces along the long side: more for busy photos and more colours
     const along = U.clamp(45 + st.edges * 180 + choice.colors * 0.4, 40, 130);
     let tile = long / along;
-    if (choice.shape === 'voronoi' || choice.shape === 'lowpoly') tile *= 0.85;
+    const split = choice.areas !== 'merged';
+    // separate pieces: every one needs room for its number and the brush; merged: small cells give cleaner contours
+    if (split) tile *= SPLIT_SIZE[choice.shape] || 1;
+    else if (choice.shape === 'voronoi' || choice.shape === 'lowpoly') tile *= 0.85;
     tile = Math.max(3, tile);
     while (choice.shape !== 'organic' && PPN.tiles.estimate(choice.shape, choice.W, choice.H, tile) > 60000) tile *= 1.1;
     v.tileMm = +tile.toFixed(1);
-    v.merge = true; v.despeckle = 2; v.edge = 'clip'; v.edgeFocus = st.edges > 0.1 ? 65 : 45; v.relax = 1;
+    v.despeckle = 2; v.edge = 'clip'; v.edgeFocus = st.edges > 0.1 ? 65 : 45; v.relax = split ? 3 : 1;
     if (choice.shape === 'organic') notes.push(['auto.minRegion', { v: v.minRegionMm }]);
     else notes.push(['auto.tile', { v: v.tileMm, n: PPN.tiles.estimate(choice.shape, choice.W, choice.H, v.tileMm) }]);
     // numbers and lines
