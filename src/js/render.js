@@ -36,7 +36,7 @@
    */
   function tintFor(rgb) {
     const L = (c) => U.lab(c)[0], mix = (to, t) => rgb.slice(0, 3).map((v) => v + (to - v) * t);
-    const now = L(rgb), goal = U.clamp(now, 73, 82);
+    const now = L(rgb), goal = U.clamp(now, 77, 84);
     if (Math.abs(now - goal) < 0.5) return U.hex(rgb);
     let lo = 0, hi = 1; const to = now < goal ? 255 : 0;
     for (let i = 0; i < 14; i++) { const t = (lo + hi) / 2; if ((L(mix(to, t)) < goal) === (to === 255)) lo = t; else hi = t; }
@@ -121,7 +121,7 @@
     }
     // ---- numbers
     if (L.labels) {
-      parts.push(layer('layer-labels', t('layer.labels'), ` font-family="${FONT}" text-anchor="middle"${o.autoContrast ? ' fill-opacity="0.7"' : ` fill="${o.labelColor}"`}`));
+      parts.push(layer('layer-labels', t('layer.labels'), ` font-family="${FONT}" text-anchor="middle"${o.autoContrast ? ' fill-opacity="0.62"' : ` fill="${o.labelColor}"`}`));
       const tints = !o.autoContrast && o.labelTint ? result.colors.map(tintFor) : null;
       for (const r of result.regions) {
         if (!r.label) continue;
