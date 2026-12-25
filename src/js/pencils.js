@@ -5,8 +5,8 @@
  * Original code for this project (MIT License, see LICENSE). Not affiliated with or endorsed by Prismacolor; the
  * brand is only named to say which box the list describes.
  *
- * Names and colours: the chart printed on the back of the box, measured on a photo and corrected with the white of the
- * card next to each swatch. Print is not wax, so the user can correct each one with a swatch.
+ * Names and colours: the chart printed on the back of the box, measured on a well-lit photo and corrected with the
+ * white of the card next to each swatch (and, near the reflection of the flash, with a second photo without it). Print is not wax, so the user can correct each one with a swatch.
  * Model: a pencil covers a fraction of the paper that depends on the pressure (Murray–Davies with the Yule–Nielsen
  * correction, n = 2). It is an approximation, so the guide always asks for a test swatch.
  */
@@ -15,30 +15,30 @@
   const U = PPN.util, MIX = PPN.mixing;
   // id (kept from the first version, so saved projects still open), colour, note; in the order of the box
   const LIST = [
-    ['rosaFuerte', '#e2447f'], // Rosa fuerte
-    ['carmin', '#df355a'], // Magenta
-    ['rojo', '#b1273c'], // Rojo
-    ['ladrillo', '#732732'], // Rojo ladrillo
-    ['durazno', '#e8956e'], // Durazno
-    ['naranja', '#e4643c'], // Naranja
-    ['rojoNaranja', '#e13346'], // Naranja oscuro
-    ['amarillo', '#f3d331'], // Amarillo
-    ['verdeJungla', '#348a65'], // Verde jungla
-    ['verde', '#2a6443'], // Verde
-    ['verdeOliva', '#373733'], // Verde oliva
-    ['azul', '#298ccf'], // Azul claro
-    ['azulOscuro', '#2d2b4d'], // Azul marino
-    ['azulMarino', '#292631'], // Azul noche
-    ['violeta', '#6c3b71'], // Violeta
-    ['mora', '#6a3952'], // Mora
-    ['cafeClaro', '#985149'], // Ocre
-    ['cafe', '#423439'], // Café
-    ['sepia', '#42343a'], // Café oscuro
-    ['gris', '#4c3a3b'], // Gris cálido
-    ['negro', '#26262f'], // Negro
+    ['rosaFuerte', '#dd559e'], // Rosa fuerte
+    ['carmin', '#d63e72'], // Magenta
+    ['rojo', '#b73450'], // Rojo
+    ['ladrillo', '#822542'], // Rojo ladrillo
+    ['durazno', '#e2a487'], // Durazno
+    ['naranja', '#dc773f'], // Naranja
+    ['rojoNaranja', '#d13c4a'], // Naranja oscuro
+    ['amarillo', '#f0e02f'], // Amarillo
+    ['verdeJungla', '#449d71'], // Verde jungla
+    ['verde', '#2d7844'], // Verde
+    ['verdeOliva', '#3a3e34'], // Verde oliva
+    ['azul', '#4a8fd3'], // Azul claro
+    ['azulOscuro', '#362770'], // Azul marino
+    ['azulMarino', '#2e2845'], // Azul noche
+    ['violeta', '#762f8c'], // Violeta
+    ['mora', '#712b5f'], // Mora
+    ['cafeClaro', '#a96150'], // Ocre
+    ['cafe', '#4c3441'], // Café
+    ['sepia', '#4c3843'], // Café oscuro
+    ['gris', '#573f42'], // Gris cálido
+    ['negro', '#282838'], // Negro
     ['blanco', '#f8f8f8', 'paper'], // Blanco
-    ['oro', '#614d43', 'metal'], // Oro
-    ['plata', '#737574', 'metal'], // Plata
+    ['oro', '#715e4c', 'metal'], // Oro
+    ['plata', '#828386', 'metal'], // Plata
   ];
   const IDS = LIST.map((p) => p[0]);
   /** Fraction of the paper covered at each pressure: light, medium, strong. */
