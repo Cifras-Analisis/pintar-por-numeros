@@ -25,14 +25,14 @@
     }
   }
 
-  function serialize(settings, schema, customPalette, imageDataUrl, mixPaints) {
+  function serialize(settings, schema, customPalette, imageDataUrl, mixPaints, pencils) {
     const s = {};
     for (const k of Object.keys(schema)) if (settings[k] !== undefined) s[k] = settings[k];
     return JSON.stringify({ app: APP, version: 1, savedAt: new Date().toISOString(), settings: s,
-      customPalette: (customPalette || []).slice(0, PPN.palette.MAX_COLORS), mixPaints: mixPaints || null, image: imageDataUrl || null }, null, 1);
+      customPalette: (customPalette || []).slice(0, PPN.palette.MAX_COLORS), mixPaints: mixPaints || null, pencils: pencils || null, image: imageDataUrl || null }, null, 1);
   }
 
-  /** Returns { settings, customPalette, mixPaints, image } with only valid values. */
+  /** Returns { settings, customPalette, mixPaints, pencils, image } with only valid values. */
   function parse(text, schema) {
     if (typeof text !== 'string' || text.length > MAX_JSON) throw err('err.projectTooBig');
     let data;
@@ -63,7 +63,10 @@
     // base paints for the mixing guide: whitelisted ids or sanitised names, valid colours (null when absent or invalid)
     const mixPaints = data.mixPaints == null ? null : PPN.mixing.validatePaints(data.mixPaints);
     if (data.mixPaints != null && !mixPaints) rejected.push('mixPaints');
-    return { settings, customPalette, mixPaints, image, rejected };
+    const pencils = data.pencils == null ? null : PPN.pencils.validate(data.pencils);
+    if (data.pencils != null && !pencils) rejected.push('pencils');
+    if (settings.pencils === undefined) settings.pencils = false; // projects saved before the option
+    return { settings, customPalette, mixPaints, pencils, image, rejected };
   }
 
   PPN.project = { serialize, parse };

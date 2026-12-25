@@ -215,6 +215,7 @@
     </div>
     <label class="check live-check"><input type="checkbox" id="liveUpdate"><span data-i18n="live.label">Actualizar el resultado al cambiar opciones</span></label>
     <label class="check live-check"><input type="checkbox" id="split"><span data-i18n="split.label">Dividir las zonas grandes para no dar pistas de la imagen</span></label>
+    <label class="check live-check"><input type="checkbox" id="pencils"><span data-i18n="pencils.label">Usar solo lápices Prismacolor Junior x 24 (en vez de pinturas)</span></label>
     <div class="progress" id="progress" hidden><div class="bar" id="progressBar"></div><span id="progressText"></span></div>
     <p id="msg" class="msg" role="status" aria-live="polite"></p>
   </aside>
@@ -296,7 +297,7 @@
         <table class="paltable">
           <thead><tr>
             <th data-i18n="legend.no">Nº</th><th data-i18n="legend.color">Color</th><th>HEX</th><th class="code-sub">CMYK %</th>
-            <th data-i18n="legend.area">Superficie</th><th>%</th><th class="hide-sm" data-i18n="legend.regions">Zonas</th><th>ml</th><th data-i18n="pal.merge">Unir con</th>
+            <th data-i18n="legend.area">Superficie</th><th>%</th><th class="hide-sm" data-i18n="legend.regions">Zonas</th><th class="paint-only">ml</th><th data-i18n="pal.merge">Unir con</th>
           </tr></thead>
           <tbody id="palBody"></tbody>
         </table>
@@ -312,9 +313,9 @@
       <div class="mix-empty" id="mixEmpty"><p class="empty-title" data-i18n="mix.needResult">Genera el diseño para ver las mezclas</p></div>
       <div id="mixMain" hidden>
         <div class="mix-controls">
-          <label><span data-i18n="mix.max">Pinturas por mezcla (máx.)</span>
+          <label class="paint-only"><span data-i18n="mix.max">Pinturas por mezcla (máx.)</span>
             <select id="mixMax"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
-          <label><span data-i18n="mix.minMl">Preparar al menos (ml por color)</span><input type="number" id="mixMinMl" min="0.1" max="1000" step="0.5"></label>
+          <label class="paint-only"><span data-i18n="mix.minMl">Preparar al menos (ml por color)</span><input type="number" id="mixMinMl" min="0.1" max="1000" step="0.5"></label>
           <div class="mix-actions">
             <button type="button" class="small-btn" id="btnMixPrint" data-i18n="mix.print">🖨 Imprimir guía / PDF</button>
             <button type="button" class="small-btn" id="btnMixCsv" data-i18n="mix.csv">Recetas CSV</button>
@@ -323,7 +324,8 @@
         <details class="mix-bases" id="mixBasesBox">
           <summary><b data-i18n="mix.bases">Mis pinturas base</b> <span class="muted small" id="mixBasesCount"></span></summary>
           <p class="muted small" data-i18n="mix.basesHelp">Marca las pinturas que tienes. Si tu pintura tiene otro tono, pinta una muestra y cambia aquí su color para que las recetas se ajusten.</p>
-          <div class="row">
+          <button type="button" class="small-btn pen-only" id="btnPenReset" data-i18n="pen.reset" hidden>Restablecer los 24 lápices</button>
+          <div class="row paint-only">
             <button type="button" class="small-btn" data-mixpreset="basic" data-i18n="mix.presetBasic">Juego básico</button>
             <button type="button" class="small-btn" data-mixpreset="primary" data-i18n="mix.presetPrimary">Solo primarios + blanco y negro</button>
             <button type="button" class="small-btn" data-mixpreset="all" data-i18n="mix.presetAll">Todas</button>
@@ -517,6 +519,7 @@
 <script src="js/autotune.js"></script>
 <script src="js/crop.js"></script>
 <script src="js/mixing.js"></script>
+<script src="js/pencils.js"></script>
 <script src="js/pdf.js"></script>
 <script src="js/app.js"></script>
 </body>
