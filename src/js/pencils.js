@@ -43,6 +43,8 @@
   const IDS = LIST.map((p) => p[0]);
   /** Fraction of the paper covered at each pressure: light, medium, strong. */
   const LEVELS = [0.3, 0.62, 0.97];
+  /** Letter after the pencil's number at each pressure (the same in Spanish and English). */
+  const LETTERS = ['S', 'M', ''];
 
   const defaults = () => LIST.map(([id, hex]) => ({ id, hex, on: true }));
   const info = (id) => { const p = LIST[IDS.indexOf(id)]; return { note: p[2] || '' }; };
@@ -127,5 +129,5 @@
     return (grains[level] = { size: N, alpha, url: c.toDataURL('image/png') });
   }
 
-  PPN.pencils = { IDS, LEVELS, defaults, info, validate, prepare, solve, choose, grain };
+  PPN.pencils = { IDS, LEVELS, LETTERS, defaults, info, validate, prepare, solve, choose, grain };
 })(window.PPN = window.PPN || {});

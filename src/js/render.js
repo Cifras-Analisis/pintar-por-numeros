@@ -26,7 +26,8 @@
   function fontFor(box, number, o) {
     const digits = String(number).length;
     const fit = Math.min(box * 1.05, (box * 0.95) / (0.58 * digits));
-    return U.clamp(fit, o.minFont, Math.max(o.minFont, o.maxFont));
+    const min = digits > 2 ? o.minFont * 0.85 : o.minFont; // or a line of the drawing covers the first digit (11M -> 1M)
+    return U.clamp(fit, min, Math.max(o.minFont, o.maxFont));
   }
 
   function textColorFor(rgb, o) {
@@ -205,7 +206,7 @@
   /**
    * Recipe pages (A4, as many as needed): two columns, one line per paint, each recipe only as tall as it needs.
    * items: [{ number, hex, mix, foot, mark, empty, paints: [{ hex, label, name, parts }] }] with texts already formatted;
-   * foot: short text under the swatches; mark: under the number; empty: text shown when there is nothing to apply. o: { title, subtitle, notes: [text], footer, box: { title, items: [{ hex, name, text, used }] }, labelWidth, page: (i, n) => text }
+   * foot: short text under the swatches; mark: under the number; empty: text shown when there is nothing to apply. o: { title, subtitle, notes: [text], footer, box: { title, items: [{ hex, name, text, used }] }, labelWidth, keys: [{ label, text }], page: (i, n) => text }
    * When the last page would be left half empty, everything grows a little to use the paper.
    */
   function mixSheets(items, o) {
@@ -215,7 +216,7 @@
     const BOLD = ' font-weight="bold"', GREY = ' fill="#444"';
     const box = (x, y, w, h, hex) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${hex}" stroke="#555" stroke-width="0.2"/>`;
     const notes = o.notes.flatMap((t) => wrapText(t, 3.2, right - left));
-    const first = 21 + notes.length * 4.3 + 2, other = 17;
+    const first = 21 + notes.length * 4.3 + 2 + (o.keys ? 9 : 0), other = 17;
 
     /** Pages of two columns at scale k (line height; the letter grows less). The last page gets even columns. */
     const arrange = (k) => {
@@ -235,16 +236,19 @@
       function heightOf(p, q) { let h = 0; for (let j = p; j < q; j++) h += height(items[j]); return h; }
       return { pages, line, height, k };
     };
-    let plan = arrange(1);
-    for (let k = 1.12; k > 1.01; k -= 0.03) { const t = arrange(k); if (t.pages.length === plan.pages.length) { plan = t; break; } }
-    const { pages, line, height, k } = plan, f = k; // f: growth of the letter
-
     // the box of pencils goes under the last recipes, or on a page of its own when there is no room
     const boxH = o.box ? 9 + Math.ceil(o.box.items.length / 4) * 9 : 0;
-    if (boxH) {
-      const last = pages[pages.length - 1], used = Math.max(...last.map((c) => c.reduce((a, it) => a + height(it), 0)));
-      if ((pages.length > 1 ? other : first) + used + 5 + boxH > bottom) pages.push([[], []]);
-    }
+    const boxFits = (t) => {
+      const used = Math.max(...t.pages[t.pages.length - 1].map((c) => c.reduce((a, it) => a + t.height(it), 0)));
+      return !boxH || (t.pages.length > 1 ? other : first) + used + 5 + boxH <= bottom;
+    };
+    const count = (t) => t.pages.length + (boxFits(t) ? 0 : 1);
+    let plan = arrange(1);
+    // one line per recipe can also be packed a little tighter (same letter) if that saves the page of the box
+    for (let k = 0.97; k > 0.8 && !boxFits(plan); k -= 0.03) { const t = arrange(k); if (count(t) < count(plan)) plan = t; }
+    if (plan.k === 1) for (let k = 1.12; k > 1.01; k -= 0.03) { const t = arrange(k); if (count(t) === count(plan)) { plan = t; break; } }
+    const { pages, line, height, k } = plan, f = Math.max(1, k); // f: growth of the letter
+    if (!boxFits(plan)) pages.push([[], []]);
     return pages.map((cols, p) => {
       let s = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="${FONT}">\n`;
       s += `<rect width="${W}" height="${H}" fill="#ffffff"/>\n`;
@@ -253,6 +257,11 @@
       if (!p) {
         s += txt(left, 19.5, ...fitText(o.subtitle, 3.4, right - left).reverse(), GREY);
         notes.forEach((t, i) => { s += txt(left, 24.5 + i * 4.3, 3.2, t); });
+        if (o.keys) { // what the letters after the number mean
+          const y = first - 10.5, w = (right - left) / o.keys.length;
+          s += `<rect x="${n(left)}" y="${n(y)}" width="${n(right - left)}" height="8" fill="#eeeeee"/>`;
+          o.keys.forEach((q, i) => { const x = left + 2 + i * w; s += txt(x, y + 5.6, 4.6, q.label, BOLD) + txt(x + 11, y + 5.4, ...fitText(q.text, 3.4, w - 14).reverse()); });
+        }
       }
       s += '\n';
       let low = top;
@@ -262,7 +271,7 @@
         for (const it of list) {
           const h = height(it), num = String(it.number);
           s += `<line x1="${n(x)}" x2="${n(x + colW)}" y1="${n(y)}" y2="${n(y)}" stroke="#bbb" stroke-width="0.2"/>`;
-          s += txt(x, y + 2.6 * k + 4.1 * f, ...[5.6 * f, num], BOLD);
+          s += txt(x, y + 2.6 * k + 4.1 * f, ...fitText(num, 5.6 * f, 10.8, true).reverse(), BOLD);
           // the number's colour on top, the expected mix right below it, touching, so they are easy to compare
           const sx = x + 11.5, sh = 4.5 * k;
           s += box(sx, y + 1.8 * k, 9.5, sh, it.hex) + box(sx, y + 1.8 * k + sh, 9.5, sh, it.mix);

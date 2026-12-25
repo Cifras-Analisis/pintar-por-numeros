@@ -483,6 +483,13 @@
   }
   function renumber() {
     const r = state.result;
+    // pencils: the number is the pencil's place in the box, plus a letter when it is not pressed hard (12, 12M, 12S)
+    if (S.pencils && state.pencils.some((p) => p.on)) {
+      const shade = pencilShade(), white = state.pencils.findIndex((p) => p.id === 'blanco');
+      const at = r.colors.map((c) => { const q = shade(U.hex(c)); return q ? [q.i + 1, q.level] : [white + 1, 2]; });
+      state.numbering = { order: at.map((x, i) => i).sort((a, b) => at[a][0] - at[b][0] || at[b][1] - at[a][1]), num: at.map(([n, l]) => n + PEN.LETTERS[l]) };
+      return;
+    }
     const areas = new Float64Array(r.colors.length);
     for (const g of r.regions) areas[g.c] += g.area;
     state.numbering = PPN.palette.numbering(r.colors, areas, S.sort);
@@ -509,10 +516,14 @@
       title: T('app.title'), pencil: S.pencils ? { shade: pencilShade() } : null,
     }, extra || {});
   }
-  /** hex of a design colour -> { hex: the pencil's own colour, level, i }, or null for white paper. */
+  /** hex of a design colour -> { hex: the closest pencil's own colour, level, i }, or null for white paper. */
   function pencilShade() {
-    const map = new Map(PEN.prepare(state.pencils).map((x) => [x.mix, x.layers[0] || null]));
-    return (hex) => { const l = map.get(hex); return l === null ? null : l ? { hex: state.pencils[l.i].hex, level: l.level, i: l.i } : { hex, level: 2, i: -1 }; };
+    if (!state.pencils.some((p) => p.on)) return (hex) => ({ hex, level: 2, i: -1 });
+    const P = PEN.prepare(state.pencils), map = new Map();
+    return (hex) => {
+      if (!map.has(hex)) { const l = PEN.solve(U.parseHex(hex), P).layers[0]; map.set(hex, l ? { hex: state.pencils[l.i].hex, level: l.level, i: l.i } : null); }
+      return map.get(hex);
+    };
   }
   /** The whole box, with the numbers that use each pencil: [{ p, nums }]. */
   function pencilBox() {
@@ -526,10 +537,10 @@
     el.hidden = !S.pencils || !state.result;
     if (el.hidden) { el.replaceChildren(); return; }
     const box = pencilBox();
-    el.replaceChildren(U.el('p', { class: 'pen-title' }, U.el('b', { text: T('box.title', { n: box.filter((b) => b.nums.length).length }) })),
+    el.replaceChildren(U.el('p', { class: 'pen-title' }, U.el('b', { text: T('box.title', { n: box.filter((b) => b.nums.length).length }) }), ' ' + T('box.key')),
       U.el('div', { class: 'pen-grid' }, ...box.map((b) => U.el('span', { class: 'pen-chip' + (b.nums.length ? '' : ' off') }, swatch(b.p.hex), U.el('span', null, penName(b.p), U.el('small', { text: b.nums.length ? T('box.nums', { l: b.nums.join(', ') }) : T('box.none') }))))));
   }
-  function renderAll() { renderPreview(); renderPalette(); renderStats(); refreshPoster(); refreshPdfInfo(); mixesChanged(); }
+  function renderAll() { if (S.pencils && state.result) renumber(); renderPreview(); renderPalette(); renderStats(); refreshPoster(); refreshPdfInfo(); mixesChanged(); }
   let previewQueued = false;
   function queuePreview() { if (previewQueued) return; previewQueued = true; requestAnimationFrame(() => { previewQueued = false; renderPreview(); }); }
   function renderPreview() {
@@ -629,7 +640,7 @@
         CODE_KEYS.forEach((k, i) => { codeCells[i].textContent = cd[k]; });
         queuePreview();
       });
-      color.addEventListener('change', () => { if (before) { state.history.push({ type: 'color', model: r, idx: row.idx, prev: before }); before = r.colors[row.idx].slice(); $('btnUndo').disabled = false; } mixesChanged(); });
+      color.addEventListener('change', () => { if (before) { state.history.push({ type: 'color', model: r, idx: row.idx, prev: before }); before = r.colors[row.idx].slice(); $('btnUndo').disabled = false; } if (S.pencils) renderAll(); else mixesChanged(); });
       const sel = U.el('select', { 'aria-label': T('pal.merge') });
       sel.append(U.el('option', { value: '', text: '—' }));
       for (const o of rows) if (o.idx !== row.idx) sel.append(U.el('option', { value: String(o.idx), text: String(o.number) }));
@@ -853,12 +864,12 @@
       paints: plan.items.map((it) => ({ hex: res.paints[it.base].hex, label: fmtMl(it.ml, it.step), name: paintName(res.paints[it.base]),
         parts: plan.items.length === 1 ? '' : `${it.parts} ${T(it.parts === 1 ? 'mix.part' : 'mix.parts')}` })),
     }));
-    // what to measure with (or how hard to press) is said once, for the amounts that are really used
+    // what to measure with (or the letters of the pressure) is said once, for the amounts that are really used
     const used = new Set(res.out.flatMap((x) => (x.plan ? x.plan.items.map((it) => it.tool) : [])));
-    const how = S.pencils ? PEN.LEVELS.map((v, l) => `${T('press.' + l)}: ${T('press.how.' + l)}`).join(' · ')
-      : MIX.TOOLS.filter((t) => used.has(t.id)).map((t) => T('tool.' + t.id)).join(', ');
+    const how = MIX.TOOLS.filter((t) => used.has(t.id)).map((t) => T('tool.' + t.id)).join(', ');
     return PPN.render.mixSheets(items, {
-      title: T('mixs.title'), notes: [T('mixs.note1'), T('mixs.note2'), T('mixs.how') + ' ' + how + '.'], footer: T('legend.footer'),
+      title: T('mixs.title'), notes: S.pencils ? [T('mixs.note2'), T('mixs.note1')] : [T('mixs.note1'), T('mixs.note2'), T('mixs.how') + ' ' + how + '.'],
+      keys: S.pencils ? [2, 1, 0].map((l) => ({ label: '12' + PEN.LETTERS[l], text: `${T('press.' + l)}: ${T('press.how.' + l)}` })) : null, footer: T('legend.footer'),
       box: S.pencils ? { title: T('box.title', { n: pencilBox().filter((b) => b.nums.length).length }), items: pencilBox().map((b) => ({ hex: b.p.hex, name: penName(b.p), used: b.nums.length > 0, text: b.nums.length ? T('box.nums', { l: b.nums.join(', ') }) : T('box.none') })) } : null, labelWidth: S.pencils ? 18.5 : 14.5,
       subtitle: T('mixs.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, n: items.length, cov: S.coverage, coats: S.coats, m: S.margin }),
       page: (i, n) => T('mixs.page', { i, n }),
@@ -897,7 +908,8 @@
   // ------------------------------------------------------------------ paint mixing guide
   const MIX = PPN.mixing, PEN = PPN.pencils;
   const kit = () => (S.pencils ? state.pencils : state.mixPaints);
-  const penName = (p) => T('pn.' + p.id);
+  /** With its place in the box, from left to right: '12. Light blue'. */
+  const penName = (p) => `${PEN.IDS.indexOf(p.id) + 1}. ${T('pn.' + p.id)}`;
   const paintName = (p) => p.name || T('paint.' + p.id);
   /** ml with the precision of the measuring tool (step); litres from 1000 ml */
   function fmtMl(v, step) {
@@ -985,7 +997,7 @@
   /** The box of pencils: which ones the user has and their colour on paper. */
   function renderPencils() {
     // the design depends on these colours, so it is generated again
-    const changed = () => { renderMixCount(); mixesChanged(true); markOutdated(); };
+    const changed = () => { renderMixCount(); if (state.result && !S.liveUpdate) renderAll(); mixesChanged(true); markOutdated(); };
     $('mixBaseList').replaceChildren(...state.pencils.map((p) => {
       const cb = U.el('input', { type: 'checkbox', 'aria-label': penName(p) }), i = PEN.info(p.id); cb.checked = p.on;
       cb.addEventListener('change', () => { p.on = cb.checked; changed(); });
@@ -1104,7 +1116,7 @@
       if (kind === 'press') {
         nodes.push(U.el('div', { class: 'table-wrap tool-wrap' }, U.el('table', { class: 'tool-table' },
           U.el('thead', null, U.el('tr', null, ...['pen.colPress', 'pen.colHow', 'pen.colSee'].map((k) => U.el('th', { text: T(k) })))),
-          U.el('tbody', null, ...PEN.LEVELS.map((a, l) => U.el('tr', null, U.el('td', { text: T('press.' + l) }), U.el('td', { text: T('press.how.' + l) }), U.el('td', { text: T('press.see.' + l) })))))));
+          U.el('tbody', null, ...[2, 1, 0].map((l) => U.el('tr', null, U.el('td', null, U.el('b', { text: '12' + PEN.LETTERS[l] }), ' ' + T('press.' + l)), U.el('td', { text: T('press.how.' + l) }), U.el('td', { text: T('press.see.' + l) })))))));
         continue;
       }
       if (kind === 'tools') {
@@ -1299,8 +1311,10 @@
     if (k === 'frame' && PPN.frames.forcesSquare(S.frame)) { S.heightMm = S.widthMm; }
     if (k === 'colors') state.colorsTouched = true;
     if (k === 'sort' && state.result) { renumber(); renderAll(); }
+    const kitChanged = k === 'pencils' && state.result;
     if (S.uiMode === 'auto' && AUTO_CHOICES.has(k)) applyAuto();
     writeUI();
+    if (kitChanged) { renumber(); renderAll(); }
     if (GEOMETRY_KEYS.has(k)) { if (['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'customShape', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften'].includes(k)) updateOriginal(); markOutdated(); }
     if (STYLE_KEYS.has(k) && state.result) queuePreview();
     if (['coverage', 'coats', 'margin'].includes(k) && state.result) { renderPalette(); renderStats(); }
