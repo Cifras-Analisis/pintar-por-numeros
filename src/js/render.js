@@ -274,18 +274,18 @@
           s += txt(x, y + 2.6 * k + 4.1 * f, ...fitText(num, 5.6 * f, 10.8, true).reverse(), BOLD);
           // the number's colour on top, the expected mix right below it, touching, so they are easy to compare
           const sx = x + 11.5, sh = 4.5 * k;
-          s += box(sx, y + 1.8 * k, 9.5, sh, it.hex) + box(sx, y + 1.8 * k + sh, 9.5, sh, it.mix);
+          s += it.hex === it.mix ? box(sx, y + 1.8 * k, 9.5, 2 * sh, it.mix) : box(sx, y + 1.8 * k, 9.5, sh, it.hex) + box(sx, y + 1.8 * k + sh, 9.5, sh, it.mix);
           if (it.mark) s += txt(x, y + 10.6 * k, 2.8 * f, it.mark, GREY);
           if (it.foot) s += txt(x, y + 13.6 * k, ...fitText(it.foot, 3 * f, 22.5).reverse());
           const tx = x + 24, max = colW - 24;
           let ty = y + 1.6 * k + 3.6 * f;
           if (!it.paints.length) s += txt(tx, ty, ...fitText(it.empty || '', 3.6 * f, max).reverse());
           it.paints.forEach((q, j) => {
-            const yy = ty + j * line, lw = o.labelWidth * f, nx = tx + 5 + lw;
-            s += box(tx, yy - 2.9 * f, 3.4, 3.4 * f, q.hex);
-            s += txt(tx + 5, yy, ...fitText(q.label, 3.6 * f, lw - 1, true).reverse(), BOLD);
+            const yy = ty + j * line, lw = o.labelWidth * f, in5 = q.hex ? 5 : 0, nx = tx + in5 + lw;
+            if (q.hex) s += box(tx, yy - 2.9 * f, 3.4, 3.4 * f, q.hex);
+            s += txt(tx + in5, yy, ...fitText(q.label, 3.6 * f, lw - 1, true).reverse(), BOLD);
             const pw = q.parts ? textWidth(q.parts, 3 * f) : 0;
-            const [name, ns] = fitText(q.name, 3.6 * f, max - 5 - lw - (pw ? pw + 2 : 0));
+            const [name, ns] = fitText(q.name, 3.6 * f, max - in5 - lw - (pw ? pw + 2 : 0));
             s += txt(nx, yy, ns, name);
             if (pw) s += txt(x + colW, yy, 3 * f, q.parts, GREY + ' text-anchor="end"');
           });

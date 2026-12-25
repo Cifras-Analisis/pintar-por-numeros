@@ -115,13 +115,14 @@
       const inp = $(o.getAttribute('for'));
       if (!inp) return;
       let v = +inp.value;
-      if (inp.id === 'zoom') v = v.toFixed(2) + '×'; else if (inp.id === 'edgeFocus') v = v + ' %'; else if (inp.id === 'detail') v = v + ' px'; else if (inp.id === 'panX' || inp.id === 'panY') v = v.toFixed(2);
+      if (inp.id === 'zoom') v = v.toFixed(2) + '×'; else if (inp.id === 'edgeFocus') v = v + ' %'; else if (inp.id === 'detail') v = v + ' px'; else if (inp.id === 'colors' && S.pencils) v = '—'; else if (inp.id === 'panX' || inp.id === 'panY') v = v.toFixed(2);
       o.textContent = v;
     });
   }
   function showIf(sel, cond) { document.querySelectorAll(sel).forEach((e) => { e.hidden = !cond; }); }
   function refreshVisibility() {
     showIf('.opt-roundrect', S.frame === 'roundrect'); showIf('.opt-star', S.frame === 'star');
+    $('colors').disabled = S.pencils; // the box decides: as many of its colours as the photo needs
     showIf('.mode-preset', S.paletteMode === 'preset'); showIf('.opt-ramp', S.paletteMode === 'preset' && RAMP_PRESETS.has(S.preset2));
     showIf('.mode-custom', S.paletteMode === 'custom'); showIf('.mode-picker', S.paletteMode === 'picker'); showIf('.mode-restricted', S.paletteMode !== 'auto');
     const tiles = S.shape !== 'organic', circles = S.shape.startsWith('circles'), seeds = S.shape === 'voronoi' || S.shape === 'lowpoly';
@@ -185,7 +186,7 @@
         let k = seen.get(key); if (k === undefined) seen.set(key, k = near(c));
         w[k]++;
       }
-      return PEN.choose(P, w, S.colors).map((x) => U.parseHex(x.mix));
+      return PEN.choose(P, w).map((x) => U.parseHex(x.mix));
     }
     return S.paletteMode === 'auto' ? null : chosenPalette();
   }
@@ -857,8 +858,8 @@
     const res = state.mixRes, r = state.result;
     const mark = (rec) => (MIX.quality(rec.dE) > 1 ? T('mixs.approx') : '');
     const items = S.pencils ? res.out.map(({ row, rec }) => ({
-      number: row.number, hex: row.hex, mix: rec.mix, mark: mark(rec), empty: T('pen.blankShort'),
-      paints: rec.layers.map((l) => ({ hex: res.paints[l.i].hex, label: T('press.' + l.level), name: penName(res.paints[l.i]), parts: '' })),
+      number: row.number, hex: rec.mix, mix: rec.mix, mark: mark(rec), empty: T('pen.blankShort'),
+      paints: rec.layers.map((l) => ({ hex: '', label: T('press.' + l.level), name: penName(res.paints[l.i]), parts: '' })),
     })) : res.out.map(({ row, rec, plan }) => ({
       number: row.number, hex: row.hex, mix: rec.mix, mark: mark(rec), foot: T('mixs.foot', { v: fmtVol(plan.batchMl) }),
       paints: plan.items.map((it) => ({ hex: res.paints[it.base].hex, label: fmtMl(it.ml, it.step), name: paintName(res.paints[it.base]),
@@ -965,13 +966,13 @@
     const { row, rec, plan } = x;
     const q = MIX.quality(rec.dE);
     const head = U.el('div', { class: 'mix-head' },
-      U.el('span', { class: 'mix-no', text: String(row.number) }), swatch(row.hex), U.el('span', { class: 'mix-arrow', text: '→' }), swatch(rec.mix),
+      U.el('span', { class: 'mix-no', text: String(row.number) }), ...(rec.layers ? [swatch(rec.mix)] : [swatch(row.hex), U.el('span', { class: 'mix-arrow', text: '→' }), swatch(rec.mix)]),
       U.el('span', { class: 'mix-q q' + q, title: 'CIEDE2000', text: T('mix.q' + q) + ' · ΔE ' + I.num(rec.dE, 1) }),
       U.el('span', { class: 'mix-codes', text: `${row.hex} · ${row.codes.cmyk}` }));
     if (rec.layers) {
       const l = rec.layers[0];
       const card = U.el('article', { class: 'mix-card' }, head, l
-        ? U.el('p', { class: 'mix-recipe' }, swatch(paints[l.i].hex, true), ' ' + penName(paints[l.i]) + ' · ' + T('press.' + l.level) + ' ', U.el('span', { class: 'tool', text: '· ' + T('press.how.' + l.level) }))
+        ? U.el('p', { class: 'mix-recipe' }, penName(paints[l.i]) + ' · ' + T('press.' + l.level) + ' ', U.el('span', { class: 'tool', text: '· ' + T('press.how.' + l.level) }))
         : U.el('p', { class: 'mix-recipe', text: T('pen.blank') }));
       if (q === 3) card.append(U.el('p', { class: 'mix-warn', text: T('mix.q3hint') }));
       return card;

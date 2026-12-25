@@ -78,14 +78,19 @@
     return best;
   }
 
-  /** Keeps at most `max` of the colours: again and again drops the one whose pixels are best served by another. */
-  function choose(P, weights, max) {
+  /**
+   * The colours of the box a photo needs: all that appear, except those that would hardly be missed (tiny areas or
+   * shades almost equal to another one), whose pixels go to the closest colour.
+   */
+  function choose(P, weights) {
+    const total = weights.reduce((a, b) => a + b, 0);
     const dist = P.map((a) => P.map((b) => MIX.deltaE2000(a.lab, b.lab)));
     let on = P.map((x, i) => i).filter((i) => weights[i] > 0);
     const w = weights.slice();
-    while (on.length > Math.max(2, max)) {
+    while (on.length > 2) {
       let pick = -1, to = -1, cost = Infinity;
       for (const i of on) { let n = -1; for (const j of on) if (j !== i && (n < 0 || dist[i][j] < dist[i][n])) n = j; const c = w[i] * dist[i][n]; if (c < cost) { cost = c; pick = i; to = n; } }
+      if (cost > 0.004 * total) break; // e.g. 0.04 % of the picture with a difference of 10
       w[to] += w[pick]; on = on.filter((i) => i !== pick);
     }
     return on.map((i) => P[i]);

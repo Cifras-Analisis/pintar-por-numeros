@@ -5,7 +5,7 @@
  * they are read in memory by the page and never requested from a server.
  */
 'use strict';
-const CACHE = 'ppn-499d313ac680';
+const CACHE = 'ppn-d9dd3b788cf2';
 const FILES = ['index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/icon-180.png'];
 
 self.addEventListener('install', (event) => {

@@ -114,6 +114,7 @@
     <details class="card" open>
       <summary><span class="step"></span><span data-i18n="sec.colors">Colores</span></summary>
       <label class="range"><span data-i18n="col.count">Número de colores (máx. 150)</span><input type="range" id="colors" min="2" max="150" step="1"><output for="colors"></output></label>
+      <p class="muted small pen-only" data-i18n="col.penHint" hidden></p>
       <label class="adv"><span data-i18n="col.mode">Paleta</span>
         <select id="paletteMode">
           <option value="auto" data-i18n="col.auto">Automática (desde la foto)</option>
@@ -193,7 +194,7 @@
       <label class="check"><input type="checkbox" id="autoContrast"><span data-i18n="ln.autoContrast">Números en blanco/negro sobre la vista en color</span></label>
     </details>
 
-    <details class="card adv">
+    <details class="paint-only card adv">
       <summary><span class="step"></span><span data-i18n="sec.paint">Pintura</span></summary>
       <div class="grid2">
         <label><span data-i18n="pt.coverage">Consumo (ml por m²)</span><input type="number" id="coverage" min="10" max="1000" step="any"></label>
