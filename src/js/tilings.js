@@ -290,7 +290,7 @@
   }
 
   // ------------------------------------------------------------------ topology (shared edges)
-  function buildEdges(tiles) {
+  function buildEdges(tiles, shortEdge) {
     const vid = new Map();
     const V = (x, y) => { const k = Math.round(x * 1000) + ',' + Math.round(y * 1000); let id = vid.get(k); if (id === undefined) { id = vid.size; vid.set(k, id); } return id; };
     const edges = new Map(); // numeric key -> {a, b, x1, y1, x2, y2, internal}
@@ -313,7 +313,8 @@
     const list = [];
     for (const [k, e] of edges) { e.internal = !!(e.self && e.b === -1) || internalKeys.has(k); list.push(e); }
     const nbr = tiles.map(() => []);
-    for (const e of list) if (!e.internal && e.b >= 0 && e.a !== e.b) { nbr[e.a].push(e.b); nbr[e.b].push(e.a); }
+    // cells that only share a sliver of an edge look separate once drawn, so they do not count as neighbours
+    for (const e of list) if (!e.internal && e.b >= 0 && e.a !== e.b && Math.hypot(e.x2 - e.x1, e.y2 - e.y1) >= shortEdge) { nbr[e.a].push(e.b); nbr[e.b].push(e.a); }
     return { edges: list, nbr };
   }
 
@@ -363,13 +364,17 @@
   }
 
   // ------------------------------------------------------------------ build the shared result model
-  function buildModel(tiles, topo, color, palette, merge, s) {
+  function buildModel(tiles, topo, color, palette, merge, s, split) {
     const n = tiles.length;
     const regions = [];
-    const segs = [], colourSegs = []; // colourSegs: only where the colour changes (coloured view of separate pieces)
+    const segs = [], colourSegs = []; // colourSegs: only where the colour changes (coloured view of divided areas)
     const precision = Math.max(0.05, s / 10);
     if (merge) {
-      const { comp, count } = components(n, topo.nbr, color);
+      let { comp, count } = components(n, topo.nbr, color);
+      if (split) {
+        const at = tiles.map((t) => U.polyCentroid(t.pieces[0]));
+        ({ comp, count } = PPN.split.divide({ comp, count, target: split.target, seed: split.seed, bend: 0, x: (i) => at[i][0], y: (i) => at[i][1], area: (i) => tiles[i].area, each: (i, cb) => topo.nbr[i].forEach(cb) }));
+      }
       const parts = Array.from({ length: count }, () => ({ d: '', area: 0, c: 0, boundary: [] }));
       for (let t = 0; t < n; t++) {
         const R = parts[comp[t]]; R.c = color[t]; R.area += tiles[t].area;
@@ -382,6 +387,7 @@
         const sgm = [e.x1, e.y1, e.x2, e.y2];
         parts[ca].boundary.push(sgm); if (cb >= 0) parts[cb].boundary.push(sgm);
         segs.push(sgm);
+        if (cb < 0 || color[e.a] !== color[e.b]) colourSegs.push(sgm);
       }
       for (const R of parts) {
         const rings = U.chainSegments(R.boundary);
@@ -393,17 +399,10 @@
         for (const piece of tiles[t].pieces) { d += U.polylineD(piece, true); const a = U.polyArea(piece); if (a > bigA) { bigA = a; big = piece; } }
         regions.push({ c: color[t], d, area: tiles[t].area, label: label([big], precision) });
       }
-      for (const e of topo.edges) {
-        if (e.internal) continue;
-        const sgm = [e.x1, e.y1, e.x2, e.y2];
-        segs.push(sgm);
-        if (e.b < 0 || color[e.a] !== color[e.b]) colourSegs.push(sgm);
-      }
+      for (const e of topo.edges) if (!e.internal) segs.push([e.x1, e.y1, e.x2, e.y2]);
     }
     const lines = (list) => U.chainSegments(list).map((l) => U.polylineD(l, false));
-    const outlines = lines(segs), colourOutlines = merge ? null : lines(colourSegs);
-    // separate pieces: every number is sized the same way, so the drawing gives no hint of the picture
-    return { colors: palette, regions, outlines, colourOutlines, uniform: !merge };
+    return { colors: palette, regions, outlines: lines(segs), colourOutlines: merge && split ? lines(colourSegs) : null };
   }
 
   // ------------------------------------------------------------------ main entry
@@ -441,7 +440,7 @@
       const q = await PPN.palette.quantize(colours, weights, o, token);
       progress('labels', 0.9);
       const makeModel = (palette, assign) => ({
-        kind: 'circles', colors: palette, outlines: [], uniform: true,
+        kind: 'circles', colors: palette, outlines: [],
         regions: circles.map((c, i) => ({ c: assign[i], circle: c, area: weights[i], label: { x: c[0], y: c[1], box: c[2] * Math.SQRT2 } })),
       });
       const mergeCircles = async function (fi, ti) {
@@ -463,22 +462,19 @@
       const fp = PPN.frames.polygon(frame.shape, W, H, frame.opt);
       const areaFrame = U.polyArea(fp);
       const N = Math.max(8, Math.min(maxTiles, Math.round(areaFrame / (s * s))));
-      // smaller cells along the photo's edges would trace the picture: only when equal colours are merged anyway
-      let seeds = makeSeeds(input, W, H, N, o.merge ? U.clamp(o.edgeFocus || 0, 0, 1) : 0, rand);
+      let seeds = makeSeeds(input, W, H, N, U.clamp(o.edgeFocus || 0, 0, 1), rand);
       U.check(token);
-      // even out the points (Lloyd); separate low-poly pieces need it too, or many would be slivers with no room for a number
-      const rounds = shape === 'voronoi' ? o.relax | 0 : o.merge ? 0 : 4;
-      for (let it = 0; it < rounds; it++) {
-        const vor = window.d3.Delaunay.from(seeds).voronoi([0, 0, W, H]);
-        seeds = seeds.map((p, i) => {
-          const cell = vor.cellPolygon(i);
-          if (!cell) return p;
-          const c = U.polyCentroid(cell.slice(0, -1));
-          return U.pointInPoly(c[0], c[1], fp) ? c : p;
-        });
-        await U.delay(0); U.check(token); progress('tiles', 0.1 + 0.1 * it / Math.max(1, rounds));
-      }
       if (shape === 'voronoi') {
+        for (let it = 0; it < (o.relax | 0); it++) {
+          const vor = window.d3.Delaunay.from(seeds).voronoi([0, 0, W, H]);
+          seeds = seeds.map((p, i) => {
+            const cell = vor.cellPolygon(i);
+            if (!cell) return p;
+            const c = U.polyCentroid(cell.slice(0, -1));
+            return U.pointInPoly(c[0], c[1], fp) ? c : p;
+          });
+          await U.delay(0); U.check(token); progress('tiles', 0.1 + 0.1 * it);
+        }
         const vor = window.d3.Delaunay.from(seeds).voronoi([0, 0, W, H]);
         polys = [];
         for (let i = 0; i < seeds.length; i++) { const cell = vor.cellPolygon(i); if (cell && cell.length > 3) polys.push(cell.slice(0, -1)); }
@@ -506,7 +502,7 @@
     progress('kmeans', 0.45);
     const q = await PPN.palette.quantize(colours, weights, o, token);
     progress('topology', 0.7);
-    const topo = buildEdges(tiles);
+    const topo = buildEdges(tiles, Math.max(0.6, s * 0.12));
     let color = Int32Array.from(q.assign);
     let palette = q.palette;
     if ((o.despeckle | 0) >= 2) {
@@ -515,20 +511,20 @@
     }
     await U.delay(0); U.check(token);
     progress('labels', 0.85);
-    const merge = !!o.merge;
-    const model = buildModel(tiles, topo, color, palette, merge, s);
+    const merge = !!o.merge, split = o.split ? { target: PPN.split.pieceArea(W, H, tileArea(shape, s)), seed: o.seed } : null;
+    const model = buildModel(tiles, topo, color, palette, merge, s, split);
     model.kind = 'tiles';
     model.tileCount = tiles.length;
     const mergeTiles = async function (fi, ti) {
       if (!this.colors[fi] || !this.colors[ti] || fi === ti) return null;
       const c2 = Int32Array.from(this.__color, (v) => (v === fi ? ti : v));
       const cp = PPN.palette.compact(this.colors, c2);
-      const m = buildModel(tiles, topo, cp.assign, cp.palette, merge, s);
+      const m = buildModel(tiles, topo, cp.assign, cp.palette, merge, s, split);
       m.kind = 'tiles'; m.tileCount = tiles.length; m.merge = mergeTiles; m.__color = cp.assign; return m;
     };
     model.merge = mergeTiles; model.__color = color;
     return model;
   }
 
-  PPN.tiles = { run, estimate, SHAPES: ['square', 'brick', 'triangle', 'hexagon', 'rhombus', 'octagon', 'circles', 'circles-hex', 'voronoi', 'lowpoly'] };
+  PPN.tiles = { run, estimate, label, SHAPES: ['square', 'brick', 'triangle', 'hexagon', 'rhombus', 'octagon', 'circles', 'circles-hex', 'voronoi', 'lowpoly'] };
 })(window.PPN = window.PPN || {});

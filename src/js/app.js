@@ -14,6 +14,7 @@
   const SHAPES = ['organic'].concat(PPN.tiles.SHAPES);
   const SCHEMA = {
     uiMode: { t: 'enum', v: ['auto', 'advanced'], d: 'auto' }, liveUpdate: { t: 'bool', d: true },
+    split: { t: 'bool', d: true }, // divide large areas of one colour so the uncoloured drawing gives fewer hints
     unit: { t: 'enum', v: ['mm', 'cm', 'm', 'in'], d: 'cm' },
     widthMm: { t: 'num', min: 10, max: 50000, d: 400 }, heightMm: { t: 'num', min: 10, max: 50000, d: 500 },
     frame: { t: 'enum', v: PPN.frames.SHAPES, d: 'rect' },
@@ -28,9 +29,8 @@
     matching: { t: 'enum', v: ['kmeans', 'direct'], d: 'kmeans' }, colorSpace: { t: 'enum', v: ['lab', 'rgb', 'hsl'], d: 'lab' },
     sort: { t: 'enum', v: ['area', 'hue', 'light'], d: 'area' }, seed: { t: 'int', min: 1, max: 999999, d: 1 },
     shape: { t: 'enum', v: SHAPES, d: 'organic' }, tileMm: { t: 'num', min: 0.5, max: 2000, d: 10 },
-    areas: { t: 'enum', v: ['split', 'merged'], d: 'split' }, // areas of one colour: small separate pieces (hides the picture) or merged
-    despeckle: { t: 'int', min: 0, max: 50, d: 2 }, edge: { t: 'enum', v: ['clip', 'whole'], d: 'clip' },
-    edgeFocus: { t: 'num', min: 0, max: 100, d: 50 }, relax: { t: 'int', min: 0, max: 5, d: 3 },
+    merge: { t: 'bool', d: true }, despeckle: { t: 'int', min: 0, max: 50, d: 2 }, edge: { t: 'enum', v: ['clip', 'whole'], d: 'clip' },
+    edgeFocus: { t: 'num', min: 0, max: 100, d: 50 }, relax: { t: 'int', min: 0, max: 5, d: 1 },
     minRegionMm: { t: 'num', min: 0.5, max: 500, d: 4 }, maxRegions: { t: 'int', min: 0, max: 50000, d: 0 },
     smoothing: { t: 'int', min: 0, max: 6, d: 2 }, cleanupRuns: { t: 'int', min: 0, max: 6, d: 3 }, largeToSmall: { t: 'bool', d: true },
     showNumbers: { t: 'bool', d: true }, minFont: { t: 'num', min: 0.5, max: 200, d: 1.8 }, maxFont: { t: 'num', min: 1, max: 500, d: 9 },
@@ -47,7 +47,7 @@
   const S = {};
   for (const k of Object.keys(SCHEMA)) S[k] = SCHEMA[k].d;
   const GEOMETRY_KEYS = new Set(['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'customShape', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften', 'detail',
-    'colors', 'paletteMode', 'preset2', 'presetCount', 'matching', 'colorSpace', 'seed', 'shape', 'tileMm', 'areas', 'despeckle', 'edge', 'edgeFocus', 'relax',
+    'colors', 'paletteMode', 'preset2', 'presetCount', 'matching', 'colorSpace', 'seed', 'shape', 'tileMm', 'merge', 'split', 'despeckle', 'edge', 'edgeFocus', 'relax',
     'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall']);
   const STYLE_KEYS = new Set(['showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast']);
   const SIZE_PRESETS = [['custom'], ['20x30', 200, 300], ['30x40', 300, 400], ['40x50', 400, 500], ['50x70', 500, 700], ['60x80', 600, 800],
@@ -117,7 +117,7 @@
     showIf('.mode-custom', S.paletteMode === 'custom'); showIf('.mode-picker', S.paletteMode === 'picker'); showIf('.mode-restricted', S.paletteMode !== 'auto');
     const tiles = S.shape !== 'organic', circles = S.shape.startsWith('circles'), seeds = S.shape === 'voronoi' || S.shape === 'lowpoly';
     showIf('.mode-tiles', tiles); showIf('.mode-organic', !tiles); showIf('.mode-merge', tiles && !circles);
-    showIf('.mode-edge', tiles && S.shape !== 'voronoi'); showIf('.mode-seeds', seeds && S.areas === 'merged'); showIf('.mode-voronoi', S.shape === 'voronoi');
+    showIf('.mode-edge', tiles && S.shape !== 'voronoi'); showIf('.mode-seeds', seeds); showIf('.mode-voronoi', S.shape === 'voronoi');
     $('tileLabel').textContent = T(circles ? 'shape.dotSize' : seeds ? 'shape.cellSize' : 'shape.size');
     $('drop').classList.toggle('has-image', !!state.bmp);
   }
@@ -327,7 +327,7 @@
   /** Derives every advanced setting from the photo analysis and the four user choices. */
   function applyAuto() {
     if (!state.stats) { renderAutoSummary(); return; }
-    const d = PPN.autotune.derive(state.stats, { W: S.widthMm, H: S.heightMm, colors: S.colors, shape: S.shape, areas: S.areas });
+    const d = PPN.autotune.derive(state.stats, { W: S.widthMm, H: S.heightMm, colors: S.colors, shape: S.shape });
     Object.assign(S, d.values);
     state.autoNotes = d.notes;
     writeUI();
@@ -355,9 +355,9 @@
   // ------------------------------------------------------------------ (i) info icons + tooltip
   const TIP_IDS = ['unit', 'preset', 'width', 'height', 'btnSwap', 'btnRatio', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'bg', 'zoom', 'panX', 'panY',
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
-    'shape', 'tileMm', 'areas', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
+    'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
     'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
-    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'pdfMix', 'btnSavePdf', 'btnPrintReal'];
+    'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'split', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'pdfMix', 'btnSavePdf', 'btnPrintReal'];
   function initTips() {
     const tip = $('tooltip');
     let current = null;
@@ -421,7 +421,7 @@
       const comp = PPN.prep.compose(state.bmp, L, adjust());
       state.composed = comp;
       const restrict = restriction();
-      const common = { W: L.W, H: L.H, colors: S.colors, colorSpace: { rgb: 0, hsl: 1, lab: 2 }[S.colorSpace], restrict, matching: S.matching, seed: S.seed };
+      const common = { W: L.W, H: L.H, colors: S.colors, colorSpace: { rgb: 0, hsl: 1, lab: 2 }[S.colorSpace], restrict, matching: S.matching, seed: S.seed, frame: L.frame, split: S.split };
       let result;
       if (S.shape === 'organic') {
         const pxPerMm = comp.input.width / L.W;
@@ -431,7 +431,7 @@
         }), progress, token);
       } else {
         result = await PPN.tiles.run(comp.input, Object.assign(common, {
-          shape: S.shape, size: S.tileMm, frame: L.frame, edge: S.edge, merge: S.areas === 'merged', despeckle: S.despeckle, edgeFocus: S.edgeFocus / 100, relax: S.relax,
+          shape: S.shape, size: S.tileMm, frame: L.frame, edge: S.edge, merge: S.merge, despeckle: S.despeckle, edgeFocus: S.edgeFocus / 100, relax: S.relax,
         }), progress, token);
       }
       progress('render', 1);
@@ -1185,7 +1185,7 @@
   }
 
   // ------------------------------------------------------------------ wiring
-  const AUTO_CHOICES = new Set(['widthMm', 'heightMm', 'frame', 'colors', 'shape', 'areas']);
+  const AUTO_CHOICES = new Set(['widthMm', 'heightMm', 'frame', 'colors', 'shape', 'split']);
   function onSettingChange(k) {
     if (k === 'frame' && S.frame === 'custom' && !PPN.frames.validPoints(S.customShape)) {
       // nothing drawn yet: open the crop editor with the freehand tool

@@ -92,11 +92,10 @@
     // ---- numbers
     if (L.labels) {
       parts.push(layer('layer-labels', t('layer.labels'), ` font-family="${FONT}" text-anchor="middle"${o.autoContrast ? '' : ` fill="${o.labelColor}"`}`));
-      const widest = Math.max(...o.numbering.num);
       for (const r of result.regions) {
         if (!r.label) continue;
         const num = o.numbering.num[r.c];
-        const fs = fontFor(r.label.box, result.uniform ? widest : num, o);
+        const fs = fontFor(r.label.box, num, o);
         const fill = o.autoContrast ? ` fill="${textColorFor(result.colors[r.c], o)}"` : '';
         parts.push(`<text x="${n(r.label.x)}" y="${n(r.label.y + fs * 0.35)}" font-size="${n(fs)}"${fill}>${num}</text>`);
       }

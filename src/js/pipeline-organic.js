@@ -8,6 +8,9 @@
  * Changes for this project: works on a plain ImageData-like object (no DOM), supports a frame mask (pixels outside
  * the frame shape are a protected colour), converts pixel coordinates to millimetres, and emits polylines (upstream
  * used quadratic curves whose control point is the chord midpoint, which draws the same straight segments).
+ * The upstream border tracing, border segments and label placement are not used: its border segments do not meet exactly
+ * where three areas join, which left open outlines in an uncoloured template. contours.js draws closed outlines from the
+ * final colour map instead, and split.js can divide the large areas.
  */
 (function (PPN) {
   'use strict';
@@ -121,44 +124,41 @@
           settings.maximumNumberOfFacets, cm.colorsByIndex, facetResult, cm.imgColorIndices, guard('reduce'));
       }
     }
-    await PBN.FacetBorderTracer.buildFacetBorderPaths(facetResult, guard('trace'));
-    await PBN.FacetBorderSegmenter.buildFacetBorderSegments(facetResult, settings.nrOfTimesToHalveBorderSegments, guard('segment'));
-    await PBN.FacetLabelPlacer.buildFacetLabelBounds(facetResult, guard('labels'));
-    return facetResult;
   }
 
-  /** Converts facets to the shared result model (millimetres). */
-  function toModel(facetResult, cm, outsideIndex, geo) {
-    const w = cm.width, h = cm.height;
-    const sx = geo.W / Math.max(1, w - 1), sy = geo.H / Math.max(1, h - 1);
+  /** Turns the final colour map into the shared result model (millimetres). */
+  async function toModel(cm, outsideIndex, geo, progress, token) {
+    const w = cm.width, h = cm.height, idx = cm.imgColorIndices.arr;
     const pxArea = (geo.W / w) * (geo.H / h);
-    // compact colour indices: only colours still used by inside facets
-    const used = new Map();
-    const colors = [];
-    const srcIdx = [];
-    const regions = [];
-    const segSet = new Set();
-    for (const f of facetResult.facets) {
-      if (!f || f.color === outsideIndex || !f.borderSegments || f.borderSegments.length === 0) continue;
-      let c = used.get(f.color);
-      if (c === undefined) { c = colors.length; used.set(f.color, c); colors.push(cm.colorsByIndex[f.color]); srcIdx.push(f.color); } // same array object: palette edits write through
-      const path = f.getFullPathFromBorderSegments(false).map((p) => [p.x * sx, p.y * sy]);
-      if (path.length < 3) continue;
-      let label = null;
-      if (f.labelBounds) {
-        const lb = f.labelBounds;
-        label = { x: ((lb.minX + lb.maxX) / 2) * sx, y: ((lb.minY + lb.maxY) / 2) * sy, box: Math.max(0, Math.min((lb.maxX - lb.minX) * sx, (lb.maxY - lb.minY) * sy)) };
-      }
-      regions.push({ c, d: U.polylineD(path, true), area: f.pointCount * pxArea, label });
-      for (const seg of f.borderSegments) segSet.add(seg.originalSegment);
+    progress('trace', 0); await U.delay(0); U.check(token);
+    const base = PPN.contours.areas(idx, w, h, outsideIndex);
+    let map = { comp: base.comp, count: base.count };
+    if (geo.split) {
+      map = PPN.split.divide({
+        comp: base.comp, count: base.count, target: PPN.split.pieceArea(geo.W, geo.H, geo.minArea) / pxArea, bend: 0.3, seed: geo.seed,
+        x: (i) => i % w, y: (i) => (i / w) | 0, area: () => 1,
+        each: (i, cb) => { const x = i % w; if (x > 0) cb(i - 1); if (x < w - 1) cb(i + 1); if (i >= w) cb(i - w); if (i + w < idx.length) cb(i + w); },
+      });
+      await U.delay(0); U.check(token);
     }
-    // each shared border segment once (no double lines for cutters/plotters)
-    const outlines = [];
-    for (const s of segSet) {
-      const pts = s.points.map((p) => [p.x * sx, p.y * sy]);
-      if (pts.length >= 2) outlines.push(U.polylineD(pts, false));
+    const color = new Int32Array(map.count), size = new Int32Array(map.count);
+    for (let i = 0; i < idx.length; i++) { const c = map.comp[i]; if (c >= 0) { color[c] = idx[i]; size[c]++; } }
+    progress('segment', 0.3);
+    const { arcs, rings } = PPN.contours.trace(map.comp, w, h, map.count, geo.W, geo.H, geo.frame, geo.smoothing);
+    progress('labels', 0.6); await U.delay(0); U.check(token);
+    // compact colour indices: only colours still in use
+    const used = new Map(), colors = [], srcIdx = [], regions = [];
+    for (let r = 0; r < map.count; r++) {
+      if (!rings[r].length) continue;
+      let c = used.get(color[r]);
+      if (c === undefined) { c = colors.length; used.set(color[r], c); colors.push(cm.colorsByIndex[color[r]]); srcIdx.push(color[r]); } // same array object: palette edits write through
+      regions.push({ c, d: rings[r].map((q) => U.polylineD(q, true)).join(''), area: size[r] * pxArea, label: PPN.tiles.label(rings[r], Math.max(0.05, Math.max(geo.W, geo.H) / 4000)) });
     }
-    return { colors, regions, outlines, srcIdx };
+    // each shared line once (no double lines for cutters/plotters)
+    const line = (a) => U.polylineD(a.pts, false);
+    const outlines = arcs.map(line);
+    const colourOutlines = geo.split ? arcs.filter((a) => a.l < 0 || a.r < 0 || color[a.l] !== color[a.r]).map(line) : null;
+    return { colors, regions, outlines, colourOutlines, srcIdx };
   }
 
   async function run(input, o, progress, token) {
@@ -178,9 +178,10 @@
     U.check(token);
     const { cm, outsideIndex } = buildColorMap(quant, input.mask, w, h);
     speckFilter(cm.imgColorIndices.arr, w, h, outsideIndex, 3);
-    const facetResult = await facetStages(cm, outsideIndex, settings, progress, token);
-    const geo = { W: o.W, H: o.H };
-    const model = toModel(facetResult, cm, outsideIndex, geo);
+    await facetStages(cm, outsideIndex, settings, progress, token);
+    const geo = { W: o.W, H: o.H, split: !!o.split, seed: o.seed, smoothing: settings.nrOfTimesToHalveBorderSegments, minArea: o.minAreaPx * (o.W / w) * (o.H / h),
+      frame: PPN.frames.polygon(o.frame.shape, o.W, o.H, o.frame.opt) };
+    const model = await toModel(cm, outsideIndex, geo, progress, token);
 
     // state kept for "merge colours" without redoing k-means
     const keep = { colors: cm.colorsByIndex, outsideIndex, settings, w, h };
@@ -194,8 +195,8 @@
       for (let y = 0; y < keep.h; y++) for (let x = 0; x < keep.w; x++) { const v = base.get(x, y); idx2.set(x, y, v === ci ? tci : v); }
       cm2.imgColorIndices = idx2; cm2.colorsByIndex = keep.colors; cm2.width = keep.w; cm2.height = keep.h;
       const s2 = Object.assign(new PBN.Settings(), keep.settings, { narrowPixelStripCleanupRuns: Math.min(1, keep.settings.narrowPixelStripCleanupRuns) });
-      const fr = await facetStages(cm2, keep.outsideIndex, s2, progress2 || (() => {}), token2);
-      const m2 = toModel(fr, cm2, keep.outsideIndex, geo);
+      await facetStages(cm2, keep.outsideIndex, s2, progress2 || (() => {}), token2);
+      const m2 = await toModel(cm2, keep.outsideIndex, geo, progress2 || (() => {}), token2);
       m2.kind = 'organic'; m2.merge = mergeFn; m2.__idx = cm2.imgColorIndices;
       return m2;
     };

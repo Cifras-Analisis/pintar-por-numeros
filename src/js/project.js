@@ -47,8 +47,8 @@
         if (v === undefined) rejected.push(k); else settings[k] = v;
       }
     }
-    // projects saved before the 'areas' option: keep them as they were
-    if (schema.areas && settings.areas === undefined && data.settings && typeof data.settings.merge === 'boolean') settings.areas = data.settings.merge ? 'merged' : 'split';
+    // projects saved before the 'split' option keep the areas as they were
+    if (schema.split && settings.split === undefined) settings.split = !!(data.settings && data.settings.areas === 'split');
     const customPalette = [];
     if (Array.isArray(data.customPalette)) {
       for (const c of data.customPalette.slice(0, PPN.palette.MAX_COLORS)) {
