@@ -334,11 +334,15 @@ td.num { font-variant-numeric: tabular-nums; }
 /* ---------- printing (poster pages) ---------- */
 /* printable mixing guide (light colours whatever the screen theme) */
 .mix-print { --panel: #fff; --panel-2: #fff; --ink: #000; --muted: #444; --line: #aaa; --ok: #1f7a4d; --accent: #9a3412; --err: #b42318;
-  color: #000; background: #fff; font-size: 10.5pt; line-height: 1.35; }
-.mix-print h1 { font-size: 17pt; margin: 0 0 4px; }
-.mix-print .mix-list { grid-template-columns: 1fr 1fr; gap: 6px; }
-.mix-print .mix-card { break-inside: avoid; page-break-inside: avoid; padding: 6px 8px; }
-.mix-print .mix-guide { break-before: page; page-break-before: always; border: 0; padding: 0; }
+  color: #000; background: #fff; font-size: 11.5pt; line-height: 1.3; }
+.mix-print h3, .mix-print h2 { font-size: 15pt; margin: 0 0 4px; }
+.mix-print .mix-guide { border: 0; padding: 0; columns: 2; column-gap: 8mm; }
+.mix-print .mix-guide h2 { column-span: all; }
+.mix-print .mix-guide h4 { font-size: 12.5pt; margin: 8px 0 3px; break-after: avoid; }
+.mix-print .mix-guide li, .mix-print .mix-guide p { font-size: 11.5pt; margin: 0 0 3px; break-inside: avoid; }
+.mix-print .mix-guide ul, .mix-print .mix-guide ol { margin: 0; padding-left: 22px; }
+.mix-print .tool-wrap { break-inside: avoid; max-height: none; overflow: visible; }
+.mix-print .tool-table th, .mix-print .tool-table td { font-size: 10.5pt; padding: 2px 5px; white-space: normal; }
 .mix-print .mix-guide summary { list-style: none; }
 .mix-print .print-bases { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 10px; }
 

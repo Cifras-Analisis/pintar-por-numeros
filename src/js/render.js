@@ -161,59 +161,112 @@
     return { svg: s, W, H };
   }
 
-  /** Text cut with "…" so that it fits in `max` mm at the given font size. */
   let ruler = null;
-  function fitText(text, size, max, bold) {
+  /** Width in mm of a text at a font size in mm. */
+  function textWidth(text, size, bold) {
     if (!ruler) ruler = document.createElement('canvas').getContext('2d');
     ruler.font = (bold ? 'bold ' : '') + '100px Arial, Helvetica, sans-serif';
-    const w = (t) => (ruler.measureText(t).width * size) / 100;
+    return (ruler.measureText(text).width * size) / 100;
+  }
+  /** Fits a text in `max` mm: first a slightly smaller size (down to 82 %), then cut with "…". Returns [text, size]. */
+  function fitText(text, size, max, bold) {
     let t = String(text);
-    if (w(t) <= max) return t;
-    while (t.length > 1 && w(t + '…') > max) t = t.slice(0, -1);
-    return t.trimEnd() + '…';
+    const w = textWidth(t, size, bold);
+    if (w <= max) return [t, size];
+    const short = t.replace(/ \([^)]*\)$/, ''); // "Red (cadmium or naphthol)" -> "Red" rather than a cut name
+    if (short !== t && size * max / w < size * 0.82) return fitText(short, size, max, bold);
+    size = Math.max(size * 0.82, (size * max) / w);
+    if (textWidth(t, size, bold) <= max + 0.01) return [t, size];
+    while (t.length > 1 && textWidth(t + '…', size, bold) > max) t = t.slice(0, -1);
+    return [t.trimEnd() + '…', size];
+  }
+  function wrapText(text, size, max) {
+    const lines = []; let cur = '';
+    for (const w of String(text).split(' ')) { const t = cur ? cur + ' ' + w : w; if (cur && textWidth(t, size) > max) { lines.push(cur); cur = w; } else cur = t; }
+    return cur ? lines.concat(cur) : lines;
   }
 
   /**
-   * Paint-mixing pages (A4, as many as needed), one row per number:
-   * items: [{ number, hex, mix, quality, prep, need, paints: [{ hex, ml, name, parts, tool }] }] with texts already formatted.
-   * o: { title, subtitle, notes: [text], footer, page: (i, n) => text }
+   * Recipe pages (A4, as many as needed): two columns, one line per paint, each recipe only as tall as it needs.
+   * items: [{ number, hex, mix, foot, mark, empty, paints: [{ hex, label, name, parts }] }] with texts already formatted;
+   * foot: short text under the swatches; mark: under the number; empty: text shown when there is nothing to apply. o: { title, subtitle, notes: [text], footer, labelWidth, page: (i, n) => text }
+   * When the last page would be left half empty, everything grows a little to use the paper.
    */
   function mixSheets(items, o) {
-    const W = 210, H = 297, left = 12, right = 198, top = 42, rowH = 17.5, colX = 55, colW = 36;
-    const perPage = Math.floor((H - 14 - top) / rowH), count = Math.max(1, Math.ceil(items.length / perPage));
-    const txt = (x, y, size, text, extra) => `<text x="${n(x)}" y="${n(y)}" font-size="${size}"${extra || ''}>${U.escXml(text)}</text>`;
-    const BOLD = ' font-weight="bold"', GREY = ' fill="#555"';
-    const box = (x, y, w, h, hex) => `<rect x="${n(x)}" y="${n(y)}" width="${w}" height="${h}" rx="0.8" fill="${hex}" stroke="#666" stroke-width="0.2"/>`;
-    const pages = [];
-    for (let p = 0; p < count; p++) {
+    const W = 210, H = 297, left = 9, right = 201, gutter = 5, bottom = H - 11;
+    const colW = (right - left - gutter) / 2;
+    const txt = (x, y, size, text, extra) => `<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}"${extra || ''}>${U.escXml(text)}</text>`;
+    const BOLD = ' font-weight="bold"', GREY = ' fill="#444"';
+    const box = (x, y, w, h, hex) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${hex}" stroke="#555" stroke-width="0.2"/>`;
+    const notes = o.notes.flatMap((t) => wrapText(t, 3.2, right - left));
+    const first = 21 + notes.length * 4.3 + 2, other = 17;
+
+    /** Pages of two columns at scale k (line height; the letter grows less). The last page gets even columns. */
+    const arrange = (k) => {
+      const line = 5 * k, height = (it) => Math.max((it.foot ? 15.2 : 12) * k, 2.2 * k + Math.max(1, it.paints.length) * line);
+      const pages = []; let i = 0;
+      while (i < items.length || !pages.length) {
+        const room = bottom - (pages.length ? other : first);
+        const fill = (from, max) => { let h = 0, j = from; while (j < items.length && (h + height(items[j]) <= max || j === from)) h += height(items[j++]); return j; };
+        let a = fill(i, room), b = fill(a, room);
+        if (a >= items.length) b = a;
+        if (b >= items.length) { // last page: lowest height that still takes everything in two columns
+          for (let max = 15; max < room; max += 1) { const p = fill(i, max), q = fill(p, max); if (q >= items.length && (p >= items.length || heightOf(i, p) <= max) && heightOf(p, items.length) <= max) { a = p; b = items.length; break; } }
+        }
+        pages.push([items.slice(i, a), items.slice(a, b)]); i = b;
+        if (!items.length) break;
+      }
+      function heightOf(p, q) { let h = 0; for (let j = p; j < q; j++) h += height(items[j]); return h; }
+      return { pages, line, height, k };
+    };
+    let plan = arrange(1);
+    for (let k = 1.12; k > 1.01; k -= 0.03) { const t = arrange(k); if (t.pages.length === plan.pages.length) { plan = t; break; } }
+    const { pages, line, height, k } = plan, f = k; // f: growth of the letter
+
+    return pages.map((cols, p) => {
       let s = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="${FONT}">\n`;
       s += `<rect width="${W}" height="${H}" fill="#ffffff"/>\n`;
-      s += txt(left, 14, 6, o.title, BOLD) + txt(right, 14, 3, o.page(p + 1, count), GREY + ' text-anchor="end"');
-      s += txt(left, 20, 3, fitText(o.subtitle, 3, right - left), GREY);
-      o.notes.forEach((t, i) => { s += txt(left, 25.5 + i * 3.6, 2.7, fitText(t, 2.7, right - left), GREY); });
+      s += txt(left, 13.5, p ? 4.6 : 6.4, o.title, BOLD) + txt(right, 13.5, 3.2, o.page(p + 1, pages.length), GREY + ' text-anchor="end"');
+      const top = p ? other : first;
+      if (!p) {
+        s += txt(left, 19.5, ...fitText(o.subtitle, 3.4, right - left).reverse(), GREY);
+        notes.forEach((t, i) => { s += txt(left, 24.5 + i * 4.3, 3.2, t); });
+      }
       s += '\n';
-      items.slice(p * perPage, (p + 1) * perPage).forEach((it, i) => {
-        const y = top + i * rowH;
-        s += `<line x1="${left}" x2="${right}" y1="${n(y)}" y2="${n(y)}" stroke="#ddd" stroke-width="0.2"/>`;
-        s += txt(left, y + 7, 4.6, String(it.number), BOLD);
-        // colour of the number -> colour expected from the mix (arrow drawn: the PDF font has no arrow)
-        s += box(23, y + 2, 11, 6, it.hex) + box(39, y + 2, 11, 6, it.mix);
-        s += `<path d="M35 ${n(y + 5)}H38M37 ${n(y + 4.2)}L38 ${n(y + 5)}L37 ${n(y + 5.8)}" fill="none" stroke="#666" stroke-width="0.3"/>`;
-        [it.quality, it.prep, it.need].forEach((t, k) => { s += txt(23, y + 10.8 + k * 2.6, 2.3, fitText(t, 2.3, colX - 25), GREY); });
-        it.paints.forEach((q, k) => {
-          const x = colX + k * colW, tw = colW - 7;
-          s += box(x, y + 2, 4.5, 4.5, q.hex);
-          s += txt(x + 6, y + 5.6, 3.8, q.ml, BOLD);
-          s += txt(x + 6, y + 9.2, 2.55, fitText(q.name, 2.55, tw));
-          s += txt(x + 6, y + 12.2, 2.3, fitText(q.parts, 2.3, tw), GREY);
-          s += txt(x + 6, y + 15, 2.3, fitText(q.tool, 2.3, tw), GREY);
-        });
-        s += '\n';
+      let low = top;
+      cols.forEach((list, c) => {
+        const x = left + c * (colW + gutter);
+        let y = top;
+        for (const it of list) {
+          const h = height(it), num = String(it.number);
+          s += `<line x1="${n(x)}" x2="${n(x + colW)}" y1="${n(y)}" y2="${n(y)}" stroke="#bbb" stroke-width="0.2"/>`;
+          s += txt(x, y + 2.6 * k + 4.1 * f, ...[5.6 * f, num], BOLD);
+          // the number's colour on top, the expected mix right below it, touching, so they are easy to compare
+          const sx = x + 11.5, sh = 4.5 * k;
+          s += box(sx, y + 1.8 * k, 9.5, sh, it.hex) + box(sx, y + 1.8 * k + sh, 9.5, sh, it.mix);
+          if (it.mark) s += txt(x, y + 10.6 * k, 2.8 * f, it.mark, GREY);
+          if (it.foot) s += txt(x, y + 13.6 * k, ...fitText(it.foot, 3 * f, 22.5).reverse());
+          const tx = x + 24, max = colW - 24;
+          let ty = y + 1.6 * k + 3.6 * f;
+          if (!it.paints.length) s += txt(tx, ty, ...fitText(it.empty || '', 3.6 * f, max).reverse());
+          it.paints.forEach((q, j) => {
+            const yy = ty + j * line, lw = o.labelWidth * f, nx = tx + 5 + lw;
+            s += box(tx, yy - 2.9 * f, 3.4, 3.4 * f, q.hex);
+            s += txt(tx + 5, yy, ...fitText(q.label, 3.6 * f, lw - 1, true).reverse(), BOLD);
+            const pw = q.parts ? textWidth(q.parts, 3 * f) : 0;
+            const [name, ns] = fitText(q.name, 3.6 * f, max - 5 - lw - (pw ? pw + 2 : 0));
+            s += txt(nx, yy, ns, name);
+            if (pw) s += txt(x + colW, yy, 3 * f, q.parts, GREY + ' text-anchor="end"');
+          });
+          s += '\n';
+          y += h;
+        }
+        low = Math.max(low, y);
       });
-      s += txt(left, H - 8, 2.6, o.footer || '', ' fill="#777"') + '\n</svg>\n';
-      pages.push({ svg: s, W, H });
-    }
-    return pages;
+      if (cols[1].length) s += `<line x1="${n(left + colW + gutter / 2)}" x2="${n(left + colW + gutter / 2)}" y1="${n(top)}" y2="${n(low)}" stroke="#ddd" stroke-width="0.2"/>\n`;
+      s += txt(left, H - 6, 2.6, o.footer || '', ' fill="#777"') + '\n</svg>\n';
+      return { svg: s, W, H };
+    });
   }
 
   // ---------- PNG ----------

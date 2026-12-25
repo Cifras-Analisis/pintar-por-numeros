@@ -815,17 +815,21 @@
   /** The recipes as printable A4 pages: what to mix, how much and with which tool for every number. */
   function mixPages() {
     const res = state.mixRes, r = state.result;
+    const mark = (rec) => (MIX.quality(rec.dE) > 1 ? T('mixs.approx') : '');
     const items = S.pencils ? res.out.map(({ row, rec }) => ({
-      number: row.number, hex: row.hex, mix: rec.mix, quality: T('mix.q' + MIX.quality(rec.dE)), prep: rec.layers.length ? '' : T('pen.blankShort'), need: '',
-      paints: rec.layers.map((l, k) => ({ hex: res.paints[l.i].hex, ml: T('press.' + l.level), name: penName(res.paints[l.i]), parts: rec.layers.length === 1 ? T('pen.one') : T('pen.layer', { n: k + 1 }), tool: T('press.how.' + l.level) })),
+      number: row.number, hex: row.hex, mix: rec.mix, mark: mark(rec), empty: T('pen.blankShort'),
+      paints: rec.layers.map((l, k) => ({ hex: res.paints[l.i].hex, label: T('press.' + l.level), name: penName(res.paints[l.i]), parts: T('pen.layer', { n: k + 1 }) })),
     })) : res.out.map(({ row, rec, plan }) => ({
-      number: row.number, hex: row.hex, mix: rec.mix, quality: T('mix.q' + MIX.quality(rec.dE)),
-      prep: T('mixs.prep', { v: fmtVol(plan.batchMl) }), need: T('mixs.need', { v: fmtVol(row.ml) }),
-      paints: plan.items.map((it) => ({ hex: res.paints[it.base].hex, ml: fmtMl(it.ml, it.step), name: paintName(res.paints[it.base]),
-        parts: plan.items.length === 1 ? T('mixs.single') : `${it.parts} ${T(it.parts === 1 ? 'mix.part' : 'mix.parts')}`, tool: T('tool.' + it.tool) })),
+      number: row.number, hex: row.hex, mix: rec.mix, mark: mark(rec), foot: T('mixs.foot', { v: fmtVol(plan.batchMl) }),
+      paints: plan.items.map((it) => ({ hex: res.paints[it.base].hex, label: fmtMl(it.ml, it.step), name: paintName(res.paints[it.base]),
+        parts: plan.items.length === 1 ? '' : `${it.parts} ${T(it.parts === 1 ? 'mix.part' : 'mix.parts')}` })),
     }));
+    // what to measure with (or how hard to press) is said once, for the amounts that are really used
+    const used = new Set(res.out.flatMap((x) => (x.plan ? x.plan.items.map((it) => it.tool) : [])));
+    const how = S.pencils ? PEN.LEVELS.map((v, l) => `${T('press.' + l)}: ${T('press.how.' + l)}`).join(' · ')
+      : MIX.TOOLS.filter((t) => used.has(t.id)).map((t) => T('tool.' + t.id)).join(', ');
     return PPN.render.mixSheets(items, {
-      title: T('mixs.title'), notes: [T('mixs.note1'), T('mixs.note2'), T('mixs.note3')], footer: T('legend.footer'),
+      title: T('mixs.title'), notes: [T('mixs.note1'), T('mixs.note2'), T('mixs.how') + ' ' + how + '.'], footer: T('legend.footer'), labelWidth: S.pencils ? 18.5 : 14.5,
       subtitle: T('mixs.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, n: items.length, cov: S.coverage, coats: S.coats, m: S.margin }),
       page: (i, n) => T('mixs.page', { i, n }),
     });
@@ -1097,21 +1101,16 @@
   }
   async function printMixGuide() {
     if (!(await readyMixes())) return;
-    const res = state.mixRes, r = state.result;
+    const res = state.mixRes;
     const area = $('printArea');
-    area.replaceChildren();
+    area.replaceChildren(...mixPages().map((m) => PPN.poster.sheet({ svg: m.svg, w: m.W, h: m.H, mix: true })));
     const guide = U.el('div', { class: 'mix-guide' }, U.el('h2', { text: T('mixg.title') }));
     renderMixGuide(guide, true);
     area.append(U.el('div', { class: 'mix-print' },
-      U.el('h1', { text: T('mixp.title') }),
-      U.el('p', { text: T('mixp.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, n: res.out.length }) }),
-      U.el('p', { text: mixSummary(res) }),
-      U.el('p', { class: 'small', text: T('mix.disclaimer') }),
       U.el('h3', { text: T('mix.bases') }),
       U.el('div', { class: 'print-bases' }, ...(S.pencils ? res.paints.filter((p) => p.on).map((p) => U.el('span', null, swatch(p.hex, true), ' ' + penName(p))) : res.paints.map((p) => U.el('span', null, swatch(p.hex, true), ' ' + paintName(p) + (Math.abs(strengthOf(p) - 1) > 0.005 ? ` (${T('mix.strength').toLowerCase()} ×${I.num(strengthOf(p), 2)})` : ''))))),
-      U.el('div', { class: 'mix-list' }, ...res.out.map((x) => mixCard(x, res.paints))),
       guide));
-    PPN.poster.setPageRule('@page { margin: 12mm; }');
+    PPN.poster.setPageRule(['@page { margin: 10mm; }', '@page ppnmix { size: 210mm 297mm; margin: 0; }']);
     document.body.classList.add('printing-mix');
     const done = () => { document.body.classList.remove('printing-mix'); area.replaceChildren(); window.removeEventListener('afterprint', done); };
     window.addEventListener('afterprint', done);

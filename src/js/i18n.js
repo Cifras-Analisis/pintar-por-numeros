@@ -231,7 +231,7 @@
     'pen.blank': ["Déjalo sin colorear: es el blanco del papel.","Leave it uncoloured: it is the white of the paper."],
     'pen.blankShort': ["Papel en blanco","White paper"],
     'pen.layer': ["{n}.ª capa","Layer {n}"],
-    'pen.one': ["una sola capa","a single layer"],
+
     'pen.reset': ["Restablecer los 24 lápices","Reset the 24 pencils"],
     'pen.colPress': ["Presión","Pressure"],
     'pen.colHow': ["Cómo","How"],
@@ -274,10 +274,10 @@
     'pen:tip.pdfMix': ["Añade al PDF y a la impresión una o más páginas A4 con los lápices de cada número, en orden y con la presión.","Adds one or more A4 pages to the PDF and the print with the pencils for each number, in order and with the pressure."],
     'pen:mixs.title': ["Cómo colorear con tus 24 lápices","How to colour with your 24 pencils"],
     'pen:mixs.sub': ["{w} × {h} · {n} colores · Prismacolor Junior x 24","{w} × {h} · {n} colours · Prismacolor Junior x 24"],
-    'pen:mixs.note1': ["Cada fila: el color del número, el color que debe salir y los lápices en orden, del más claro al más oscuro, con su presión.","Each row: the number’s colour, the colour you should get and the pencils in order, from lightest to darkest, with their pressure."],
-    'pen:mixs.note2': ["Colorea toda la zona con el primer lápiz y pon el siguiente encima, cruzando los trazos.","Colour the whole area with the first pencil and put the next one on top, crossing the strokes."],
-    'pen:mixs.note3': ["Son recetas estimadas: prueba cada color en un papel suelto antes de pasarlo a la plantilla.","The recipes are estimates: test each colour on a loose sheet before using it on the template."],
-    'pen:mixp.title': ["Guía para colorear con lápices","Guide to colouring with pencils"],
+    'pen:mixs.note1': ["Arriba, el color del número; debajo, el que debe salir. Colorea toda la zona con el primer lápiz y pon el siguiente encima, cruzando los trazos.","On top, the number’s colour; below, the one you should get. Colour the whole area with the first pencil and put the next one on top, crossing the strokes."],
+    'pen:mixs.note2': ["Son recetas estimadas: prueba cada color en un papel suelto antes de pasarlo a la plantilla.","The recipes are estimates: test each colour on a loose sheet before using it on the template."],
+
+
     'pen:legend.sub': ["{w} × {h} · {shape} · {n} colores · lápices Prismacolor Junior x 24","{w} × {h} · {shape} · {n} colours · Prismacolor Junior x 24 pencils"],
     'pen:pal.summary': ["{n} colores, para lápices","{n} colours, for pencils"],
     'pen:pal.codesMixT': ["Lápices:","Pencils:"],
@@ -397,8 +397,8 @@
     'mixg.keep2': ['Lava las jeringas con agua tibia nada más terminar, empujando el émbolo varias veces, antes de que la pintura se seque dentro.', 'Wash the syringes with warm water as soon as you finish, pushing the plunger several times, before the paint dries inside.'],
     'mixg.safeT': ['Seguridad', 'Safety'],
     'mixg.safe1': ['Algunos pigmentos (cadmio, cobalto) son tóxicos: no comas ni bebas mientras pintas, lávate las manos y guarda jeringas y pinturas fuera del alcance de los niños. No uses jeringas con aguja.', 'Some pigments (cadmium, cobalt) are toxic: do not eat or drink while painting, wash your hands and keep syringes and paints away from children. Never use syringes with needles.'],
-    'mixp.title': ['Guía de mezclas de pintura', 'Paint mixing guide'],
-    'mixp.sub': ['Cuadro de {w} × {h} · {n} colores', 'Artwork {w} × {h} · {n} colours'],
+
+
     'mixcsv.header': ["Numero,Color,CMYK %,Mezcla estimada,DeltaE2000,Parecido,Receta (partes),Necesitas ml,Preparar ml,1 parte ml", "Number,Colour,CMYK %,Estimated mix,DeltaE2000,Match,Recipe (parts),Needed ml,Mix ml,1 part ml"],
     'mixcsv.paint': ['Pintura', 'Paint'], 'mixcsv.tool': ['Utensilio', 'Tool'], 'mixcsv.file': ['mezclas', 'mixes'],
     'exp.mixTitle': ['Mezclas de pintura', 'Paint mixes'], 'exp.mixView': ['🎨 Cómo hago las mezclas de pintura', '🎨 How do I mix the paints'],
@@ -415,11 +415,12 @@
     'tip.pdfMix': ['Añade al PDF y a la impresión una o más páginas A4 con lo que hay que mezclar para cada número: pinturas, ml, partes y con qué medirlas. Usa las pinturas y la fuerza que tengas en «Mis pinturas base».', 'Adds one or more A4 pages to the PDF and the print with what to mix for each number: paints, ml, parts and what to measure them with. It uses the paints and strengths set in “My base paints”.'],
     'mixs.title': ['Colores a mezclar con tus témperas', 'Colours to mix with your tempera paints'],
     'mixs.sub': ['{w} × {h} · {n} colores · cantidades para {cov} ml/m² × {coats} capas + {m} %', '{w} × {h} · {n} colours · amounts for {cov} ml/m² × {coats} coats + {m}%'],
-    'mixs.note1': ['Cada fila: el color del número, el color que debe salir y las pinturas en el orden en que se echan. «Partes» sirve para preparar cualquier otra cantidad.', 'Each row: the number’s colour, the colour you should get and the paints in the order to add them. Use “parts” to make any other amount.'],
-    'mixs.note2': ['Echa primero la cantidad mayor y añade las demás poco a poco, removiendo: es más fácil oscurecer que aclarar.', 'Put in the largest amount first and add the others little by little, stirring: darkening is easier than lightening.'],
-    'mixs.note3': ['Son cantidades estimadas y cada marca tiñe distinto: pinta una muestra, déjala secar y compárala antes de preparar todo.', 'Amounts are estimates and every brand tints differently: paint a swatch, let it dry and compare it before mixing everything.'],
-    'mixs.prep': ['Prepara {v}', 'Mix {v}'], 'mixs.need': ['Necesitas {v}', 'You need {v}'],
-    'mixs.single': ['tal cual, sin mezclar', 'as it is, unmixed'], 'mixs.page': ['Página {i} de {n}', 'Page {i} of {n}'],
+    'mixs.note1': ["Arriba, el color del número; debajo, el que debe salir. Echa las pinturas en ese orden, removiendo. «Partes» sirve para hacer otra cantidad; «aprox.», que el color no sale exacto.","On top, the number’s colour; below, the one you should get. Add the paints in that order, stirring. Use “parts” to make another amount; “approx.” means the colour is not exact."],
+    'mixs.note2': ["Son cantidades estimadas: pinta una muestra, déjala secar y compárala antes de preparar todo.","Amounts are estimates: paint a swatch, let it dry and compare it before mixing everything."],
+
+    'mixs.foot': ['Prepara {v}', 'Mix {v}'], 'mixs.approx': ['aprox.', 'approx.'],
+    'mixs.how': ['Mide cada cantidad con lo más pequeño en que quepa:', 'Measure each amount with the smallest one it fits in:'], 'pen:mixs.how': ['Presión:', 'Pressure:'],
+ 'mixs.page': ['Página {i} de {n}', 'Page {i} of {n}'],
     'exp.savePdf': ['💾 Guardar PDF…', '💾 Save PDF…'], 'exp.printReal': ['🖨 Imprimir…', '🖨 Print…'],
     'exp.pdfInfo': ['Una página de {size}, el tamaño que indicaste antes de generar (escala 1:1). Para imprimirlo en hojas pequeñas, usa «Póster».', 'One page of {size}, the size you set before generating (1:1 scale). To print it on small sheets, use “Poster”.'],
     'exp.pdfBig': ['Más de 5,08 m: el PDF usa la escala /UserUnit; Acrobat lo muestra a tamaño real, pero algunos visores lo muestran reducido.', 'Over 5.08 m: the PDF uses the /UserUnit scale; Acrobat shows it at real size, but some viewers show it smaller.'],
