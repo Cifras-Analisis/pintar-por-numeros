@@ -25,9 +25,22 @@
 
   function fontFor(box, number, o) {
     const digits = String(number).length;
-    const fit = Math.min(box * 1.05, (box * 0.95) / (0.58 * digits));
+    const fit = Math.min(box * 0.7, (box * 0.8) / (0.58 * digits));
     const min = digits > 2 ? o.minFont * 0.85 : o.minFont; // or a line of the drawing covers the first digit (11M -> 1M)
     return U.clamp(fit, min, Math.max(o.minFont, o.maxFont));
+  }
+
+  /**
+   * Colour of a number on the uncoloured template: the one its area will have, but always pale, so that it disappears
+   * under the pencil or the paint; very light colours are darkened just enough to be read on white paper.
+   */
+  function tintFor(rgb) {
+    const L = (c) => U.lab(c)[0], mix = (to, t) => rgb.slice(0, 3).map((v) => v + (to - v) * t);
+    const now = L(rgb), goal = U.clamp(now, 73, 82);
+    if (Math.abs(now - goal) < 0.5) return U.hex(rgb);
+    let lo = 0, hi = 1; const to = now < goal ? 255 : 0;
+    for (let i = 0; i < 14; i++) { const t = (lo + hi) / 2; if ((L(mix(to, t)) < goal) === (to === 255)) lo = t; else hi = t; }
+    return U.hex(mix(to, lo).map(Math.round));
   }
 
   function textColorFor(rgb, o) {
@@ -108,12 +121,13 @@
     }
     // ---- numbers
     if (L.labels) {
-      parts.push(layer('layer-labels', t('layer.labels'), ` font-family="${FONT}" text-anchor="middle"${o.autoContrast ? '' : ` fill="${o.labelColor}"`}`));
+      parts.push(layer('layer-labels', t('layer.labels'), ` font-family="${FONT}" text-anchor="middle"${o.autoContrast ? ' fill-opacity="0.7"' : ` fill="${o.labelColor}"`}`));
+      const tints = !o.autoContrast && o.labelTint ? result.colors.map(tintFor) : null;
       for (const r of result.regions) {
         if (!r.label) continue;
         const num = o.numbering.num[r.c];
         const fs = fontFor(r.label.box, num, o);
-        const fill = o.autoContrast ? ` fill="${textColorFor(result.colors[r.c], o)}"` : '';
+        const fill = o.autoContrast ? ` fill="${textColorFor(result.colors[r.c], o)}"` : tints ? ` fill="${tints[r.c]}"` : '';
         parts.push(`<text x="${n(r.label.x)}" y="${n(r.label.y + fs * 0.35)}" font-size="${n(fs)}"${fill}>${num}</text>`);
       }
       parts.push('\n</g>\n');
@@ -206,15 +220,18 @@
   /**
    * Recipe pages (A4, as many as needed): two columns, one line per paint, each recipe only as tall as it needs.
    * items: [{ number, hex, mix, foot, mark, empty, paints: [{ hex, label, name, parts }] }] with texts already formatted;
-   * foot: short text under the swatches; mark: under the number; empty: text shown when there is nothing to apply. o: { title, subtitle, notes: [text], footer, box: { title, items: [{ hex, name, text, used }] }, labelWidth, keys: [{ label, text }], page: (i, n) => text }
+   * foot: short text under the swatches; mark: under the number; empty: text shown when there is nothing to apply. o: { title, subtitle, notes: [text], footer, box: { title, items: [{ hex, name, text, used }] }, labelWidth, blue, keys: [{ label, text }], page: (i, n) => text }
    * When the last page would be left half empty, everything grows a little to use the paper.
    */
   function mixSheets(items, o) {
     const W = 210, H = 297, left = 9, right = 201, gutter = 5, bottom = H - 11;
     const colW = (right - left - gutter) / 2;
-    const txt = (x, y, size, text, extra) => `<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}"${extra || ''}>${U.escXml(text)}</text>`;
-    const BOLD = ' font-weight="bold"', GREY = ' fill="#444"';
-    const box = (x, y, w, h, hex) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${hex}" stroke="#555" stroke-width="0.2"/>`;
+    // o.blue: blue writing, for printers that are running out of black ink
+    const INK = o.blue ? { text: '#1f4e9e', grey: '#3d66ad', off: '#7f9ac6', foot: '#5b7db8', edge: '#5b7db8', line: '#a9bfe2', band: '#e6eefa' } : { text: '#000000', grey: '#444', off: '#888', foot: '#777', edge: '#555', line: '#bbb', band: '#eeeeee' };
+    const txt = (x, y, size, text, extra) => `<text x="${n(x)}" y="${n(y)}" font-size="${n(size)}"${/ fill=/.test(extra || '') ? '' : ` fill="${INK.text}"`}${extra || ''}>${U.escXml(text)}</text>`;
+    const BOLD = ' font-weight="bold"', GREY = ` fill="${INK.grey}"`;
+    const OFF = ` fill="${INK.off}"`;
+    const box = (x, y, w, h, hex) => `<rect x="${n(x)}" y="${n(y)}" width="${n(w)}" height="${n(h)}" fill="${hex}" stroke="${INK.edge}" stroke-width="0.2"/>`;
     const notes = o.notes.flatMap((t) => wrapText(t, 3.2, right - left));
     const first = 21 + notes.length * 4.3 + 2 + (o.keys ? 9 : 0), other = 17;
 
@@ -259,7 +276,7 @@
         notes.forEach((t, i) => { s += txt(left, 24.5 + i * 4.3, 3.2, t); });
         if (o.keys) { // what the letters after the number mean
           const y = first - 10.5, w = (right - left) / o.keys.length;
-          s += `<rect x="${n(left)}" y="${n(y)}" width="${n(right - left)}" height="8" fill="#eeeeee"/>`;
+          s += `<rect x="${n(left)}" y="${n(y)}" width="${n(right - left)}" height="8" fill="${INK.band}"/>`;
           o.keys.forEach((q, i) => { const x = left + 2 + i * w; s += txt(x, y + 5.6, 4.6, q.label, BOLD) + txt(x + 11, y + 5.4, ...fitText(q.text, 3.4, w - 14).reverse()); });
         }
       }
@@ -270,7 +287,7 @@
         let y = top;
         for (const it of list) {
           const h = height(it), num = String(it.number);
-          s += `<line x1="${n(x)}" x2="${n(x + colW)}" y1="${n(y)}" y2="${n(y)}" stroke="#bbb" stroke-width="0.2"/>`;
+          s += `<line x1="${n(x)}" x2="${n(x + colW)}" y1="${n(y)}" y2="${n(y)}" stroke="${INK.line}" stroke-width="0.2"/>`;
           s += txt(x, y + 2.6 * k + 4.1 * f, ...fitText(num, 5.6 * f, 10.8, true).reverse(), BOLD);
           // the number's colour on top, the expected mix right below it, touching, so they are easy to compare
           const sx = x + 11.5, sh = 4.5 * k;
@@ -294,18 +311,18 @@
         }
         low = Math.max(low, y);
       });
-      if (cols[1].length) s += `<line x1="${n(left + colW + gutter / 2)}" x2="${n(left + colW + gutter / 2)}" y1="${n(top)}" y2="${n(low)}" stroke="#ddd" stroke-width="0.2"/>\n`;
+      if (cols[1].length) s += `<line x1="${n(left + colW + gutter / 2)}" x2="${n(left + colW + gutter / 2)}" y1="${n(top)}" y2="${n(low)}" stroke="${INK.line}" stroke-width="0.2"/>\n`;
       if (boxH && p === pages.length - 1) {
         const y0 = low + 6, w = (right - left) / 4;
         s += txt(left, y0 + 4, 4.4, o.box.title, BOLD);
         o.box.items.forEach((b, i) => {
           const x = left + (i % 4) * w, y = y0 + 8 + Math.floor(i / 4) * 9;
-          s += box(x, y, 6.5, 6.5, b.hex) + txt(x + 8, y + 3, ...fitText(b.name, 3.3, w - 9, b.used).reverse(), b.used ? BOLD : ' fill="#888"');
-          s += txt(x + 8, y + 6.4, ...fitText(b.text, 2.8, w - 9).reverse(), b.used ? GREY : ' fill="#888"');
+          s += box(x, y, 6.5, 6.5, b.hex) + txt(x + 8, y + 3, ...fitText(b.name, 3.3, w - 9, b.used).reverse(), b.used ? BOLD : OFF);
+          s += txt(x + 8, y + 6.4, ...fitText(b.text, 2.8, w - 9).reverse(), b.used ? GREY : OFF);
         });
         s += '\n';
       }
-      s += txt(left, H - 6, 2.6, o.footer || '', ' fill="#777"') + '\n</svg>\n';
+      s += txt(left, H - 6, 2.6, o.footer || '', ` fill="${INK.foot}"`) + '\n</svg>\n';
       return { svg: s, W, H };
     });
   }

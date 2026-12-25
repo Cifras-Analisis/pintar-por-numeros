@@ -46,7 +46,7 @@
 
   /**
    * Returns { values: {settingKey: value}, notes: [[i18nKey, vars], ...] } for the given stats and user choices.
-   * choice: { W, H, colors, shape }
+   * choice: { W, H, colors, shape, flat }
    */
   function derive(st, choice) {
     const v = {}, notes = [];
@@ -57,9 +57,11 @@
     v.contrast = st.std < 35 ? 30 : st.std < 48 ? 18 : st.std > 85 ? -10 : 0;
     v.brightness = st.mean < 80 ? 14 : st.mean < 100 ? 7 : st.mean > 190 ? -10 : 0;
     v.saturation = st.colorful < 4 ? 0 : st.colorful < 18 ? 15 : st.colorful > 90 ? -8 : 0;
+    if (choice.flat) Object.assign(v, { contrast: 0, brightness: 0, saturation: 0 }); // test pictures: already the exact colours
     notes.push(['auto.tone', { c: signed(v.contrast), b: signed(v.brightness), s: signed(v.saturation) }]);
     // smoothing against noise / tiny texture (also keeps the region algorithm fast)
     v.soften = st.texture < 3 ? 0.5 : st.texture < 6 ? 1 : st.texture < 10 ? 1.5 : st.texture < 16 ? 2 : 3;
+    if (choice.flat) v.soften = 0;
     notes.push(['auto.soften', { v: v.soften, t: +st.texture.toFixed(1) }]);
     // processing resolution: enough for the physical size, capped for speed
     const imgLong = Math.max(st.width, st.height);
@@ -81,11 +83,11 @@
     else notes.push(['auto.tile', { v: v.tileMm, n: PPN.tiles.estimate(choice.shape, choice.W, choice.H, v.tileMm) }]);
     // numbers and lines
     v.showNumbers = true;
-    v.minFont = +U.clamp(long / 230, 1.5, 40).toFixed(1);
-    v.maxFont = +U.clamp(v.minFont * 5, 6, 200).toFixed(1);
+    v.minFont = +U.clamp(long / 260, 1.5, 40).toFixed(1);
+    v.maxFont = +U.clamp(v.minFont * 2.6, 4, 200).toFixed(1);
     v.lineWidth = +U.clamp(long / 2000, 0.15, 3).toFixed(2);
     v.frameWidth = +(v.lineWidth * 2).toFixed(2);
-    v.labelColor = '#8c8c8c'; v.lineColor = '#5a5a5a'; v.frameLine = true; v.autoContrast = true;
+    v.labelColor = '#8c8c8c'; v.labelTint = true; v.lineColor = '#5a5a5a'; v.frameLine = true; v.autoContrast = true;
     notes.push(['auto.fonts', { a: v.minFont, b: v.maxFont, l: v.lineWidth }]);
     return { values: v, notes };
   }

@@ -5,7 +5,7 @@
  * they are read in memory by the page and never requested from a server.
  */
 'use strict';
-const CACHE = 'ppn-d9dd3b788cf2';
+const CACHE = 'ppn-01eb0790a00d';
 const FILES = ['index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/icon-180.png'];
 
 self.addEventListener('install', (event) => {
@@ -28,7 +28,14 @@ self.addEventListener('fetch', (event) => {
   const scope = new URL(self.registration.scope);
   const path = url.pathname.slice(scope.pathname.length);
   if (req.mode === 'navigate' && (path === '' || path === 'index.html')) {
-    event.respondWith(caches.match('index.html').then((hit) => hit || fetch(req)));
+    // with internet, always the latest version; without it (or if it takes over 3 s), the stored one
+    event.respondWith((async () => {
+      const hit = await caches.match('index.html');
+      const net = fetch(url.href, { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r; });
+      if (!hit) return net;
+      const late = new Promise((ok) => setTimeout(() => ok(hit), 3000));
+      return Promise.race([net.catch(() => hit), late]);
+    })());
     return;
   }
   if (!FILES.includes(path)) return; // anything else goes to the network as usual

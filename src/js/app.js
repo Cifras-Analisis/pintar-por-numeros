@@ -34,7 +34,8 @@
     edgeFocus: { t: 'num', min: 0, max: 100, d: 50 }, relax: { t: 'int', min: 0, max: 5, d: 1 },
     minRegionMm: { t: 'num', min: 0.5, max: 500, d: 4 }, maxRegions: { t: 'int', min: 0, max: 50000, d: 0 },
     smoothing: { t: 'int', min: 0, max: 6, d: 2 }, cleanupRuns: { t: 'int', min: 0, max: 6, d: 3 }, largeToSmall: { t: 'bool', d: true },
-    showNumbers: { t: 'bool', d: true }, minFont: { t: 'num', min: 0.5, max: 200, d: 1.8 }, maxFont: { t: 'num', min: 1, max: 500, d: 9 },
+    showNumbers: { t: 'bool', d: true }, minFont: { t: 'num', min: 0.5, max: 200, d: 1.6 }, maxFont: { t: 'num', min: 1, max: 500, d: 4.5 },
+    labelTint: { t: 'bool', d: true }, // numbers in a pale version of the colour of their area
     labelColor: { t: 'color', d: '#8c8c8c' }, lineColor: { t: 'color', d: '#5a5a5a' }, lineWidth: { t: 'num', min: 0.02, max: 10, d: 0.25 },
     frameWidth: { t: 'num', min: 0.05, max: 10, d: 0.5 }, frameLine: { t: 'bool', d: true }, autoContrast: { t: 'bool', d: true },
     coverage: { t: 'num', min: 10, max: 1000, d: 100 }, coats: { t: 'int', min: 1, max: 10, d: 2 }, margin: { t: 'num', min: 0, max: 100, d: 10 },
@@ -50,7 +51,7 @@
   const GEOMETRY_KEYS = new Set(['widthMm', 'heightMm', 'frame', 'radius', 'starPoints', 'starInner', 'customShape', 'fit', 'zoom', 'panX', 'panY', 'bg', 'brightness', 'contrast', 'saturation', 'soften', 'detail',
     'colors', 'paletteMode', 'preset2', 'presetCount', 'matching', 'colorSpace', 'seed', 'shape', 'tileMm', 'merge', 'split', 'pencils', 'despeckle', 'edge', 'edgeFocus', 'relax',
     'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall']);
-  const STYLE_KEYS = new Set(['showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast']);
+  const STYLE_KEYS = new Set(['showNumbers', 'minFont', 'maxFont', 'labelTint', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast']);
   const SIZE_PRESETS = [['custom'], ['20x30', 200, 300], ['30x40', 300, 400], ['40x50', 400, 500], ['50x70', 500, 700], ['60x80', 600, 800],
     ['70x100', 700, 1000], ['100x150', 1000, 1500], ['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594], ['mural', 2000, 3000]];
   const RAMP_PRESETS = new Set(['gray', 'sepia', 'warm', 'cool']);
@@ -115,13 +116,14 @@
       const inp = $(o.getAttribute('for'));
       if (!inp) return;
       let v = +inp.value;
-      if (inp.id === 'zoom') v = v.toFixed(2) + '×'; else if (inp.id === 'edgeFocus') v = v + ' %'; else if (inp.id === 'detail') v = v + ' px'; else if (inp.id === 'colors' && S.pencils) v = '—'; else if (inp.id === 'panX' || inp.id === 'panY') v = v.toFixed(2);
+      if (inp.id === 'zoom') v = v.toFixed(2) + '×'; else if (inp.id === 'edgeFocus') v = v + ' %'; else if (inp.id === 'detail') v = v + ' px'; else if (inp.id === 'colors' && S.pencils) v = '🔒'; else if (inp.id === 'panX' || inp.id === 'panY') v = v.toFixed(2);
       o.textContent = v;
     });
   }
   function showIf(sel, cond) { document.querySelectorAll(sel).forEach((e) => { e.hidden = !cond; }); }
   function refreshVisibility() {
     showIf('.opt-roundrect', S.frame === 'roundrect'); showIf('.opt-star', S.frame === 'star');
+    $('presetCount').disabled = S.pencils; $('colorsRow').classList.toggle('locked', S.pencils); $('labelColor').disabled = S.labelTint;
     $('colors').disabled = S.pencils; // the box decides: as many of its colours as the photo needs
     showIf('.mode-preset', S.paletteMode === 'preset'); showIf('.opt-ramp', S.paletteMode === 'preset' && RAMP_PRESETS.has(S.preset2));
     showIf('.mode-custom', S.paletteMode === 'custom'); showIf('.mode-picker', S.paletteMode === 'picker'); showIf('.mode-restricted', S.paletteMode !== 'auto');
@@ -174,6 +176,11 @@
     try { return PPN.palette.parsePalette(txt, 'list.txt'); } catch (e) { if (!silent) throw e; return null; }
   }
   function restriction(input) {
+    // test pictures have a known list of colours: use exactly those
+    if (state.sample && S.paletteMode === 'auto') {
+      const P = S.pencils && state.pencils.some((p) => p.on) ? PEN.prepare(state.pencils) : null;
+      return [...new Set(state.sample.map((h) => (P ? PEN.solve(U.parseHex(h), P).mix : h)))].map(U.parseHex);
+    }
     // pencils: the colours of the box this photo needs; a palette chosen by the user is changed for its closest pencils
     if (S.pencils && state.pencils.some((p) => p.on)) {
       const P = PEN.prepare(state.pencils);
@@ -223,7 +230,28 @@
       setImage(bmp);
     } catch (e) { msg(errText(e), 'err'); }
   }
-  function setImage(bmp) {
+  /** One of the test pictures, at a size that fits on an A4 or Letter sheet, generated straight away. */
+  async function loadSample(id) {
+    if (state.busy) return;
+    try {
+      const { canvas, colors } = PPN.samples.draw(id);
+      const bmp = await createImageBitmap(canvas);
+      Object.assign(S, { widthMm: 180, heightMm: 240, frame: 'rect', zoom: 1, panX: 0, panY: 0, paletteMode: 'auto' });
+      state.colorsTouched = false;
+      setImage(bmp, colors);
+      selectTab('result');
+      await generate();
+    } catch (e) { console.error(e); msg(errText(e), 'err'); }
+  }
+  function renderSamples() {
+    $('sampleList').replaceChildren(...PPN.samples.IDS.map((id) => {
+      const b = U.el('button', { type: 'button' }, PPN.samples.draw(id, 120).canvas, U.el('span', { text: T('smp.' + id) }), U.el('small', { text: T('smp.n', { n: PPN.samples.count(id) }) }));
+      b.addEventListener('click', () => loadSample(id));
+      return b;
+    }));
+  }
+  function setImage(bmp, sample) {
+    state.sample = sample || null; // colours of a test picture
     if (state.bmp && state.bmp.close) state.bmp.close();
     state.bmp = bmp; state.imgW = bmp.width; state.imgH = bmp.height;
     // a new photo invalidates the previous design
@@ -240,6 +268,7 @@
     if (cropper) cropper.setImage(cc, bmp.width, bmp.height);
     state.stats = PPN.autotune.analyze(bmp);
     if (S.uiMode === 'auto' && !state.colorsTouched) S.colors = PPN.autotune.suggestColors(state.stats);
+    if (sample) S.colors = sample.length;
     if (S.uiMode === 'auto') applyAuto(); else writeUI();
     renderPalette(); renderStats();
     refreshCropUi();
@@ -359,7 +388,7 @@
   /** Derives every advanced setting from the photo analysis and the four user choices. */
   function applyAuto() {
     if (!state.stats) { renderAutoSummary(); return; }
-    const d = PPN.autotune.derive(state.stats, { W: S.widthMm, H: S.heightMm, colors: S.colors, shape: S.shape });
+    const d = PPN.autotune.derive(state.stats, { W: S.widthMm, H: S.heightMm, colors: S.colors, shape: S.shape, flat: !!state.sample });
     Object.assign(S, d.values);
     state.autoNotes = d.notes;
     writeUI();
@@ -388,7 +417,7 @@
   const TIP_IDS = ['unit', 'preset', 'width', 'height', 'btnSwap', 'btnRatio', 'frame', 'radius', 'starPoints', 'starInner', 'fit', 'bg', 'zoom', 'panX', 'panY',
     'brightness', 'contrast', 'saturation', 'soften', 'detail', 'colors', 'paletteMode', 'preset2', 'presetCount', 'customPalette', 'matching', 'colorSpace', 'sort', 'seed',
     'shape', 'tileMm', 'merge', 'despeckle', 'edge', 'edgeFocus', 'relax', 'minRegionMm', 'maxRegions', 'smoothing', 'cleanupRuns', 'largeToSmall',
-    'showNumbers', 'minFont', 'maxFont', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
+    'showNumbers', 'minFont', 'maxFont', 'labelTint', 'labelColor', 'lineColor', 'lineWidth', 'frameWidth', 'frameLine', 'autoContrast', 'coverage', 'coats', 'margin',
     'legendInSvg', 'cutColor', 'pngDpi', 'projImage', 'posterPaper', 'posterOrient', 'posterMargin', 'posterOverlap', 'posterContent', 'btnCompare', 'liveUpdate', 'split', 'pencils', 'btnOpenCrop', 'mixMax', 'mixMinMl', 'pdfContent', 'pdfLegend', 'pdfMix', 'btnSavePdf', 'btnPrintReal'];
   function initTips() {
     const tip = $('tooltip');
@@ -453,7 +482,7 @@
       const comp = PPN.prep.compose(state.bmp, L, adjust());
       state.composed = comp;
       const restrict = restriction(comp.input);
-      const common = { W: L.W, H: L.H, colors: S.colors, colorSpace: { rgb: 0, hsl: 1, lab: 2 }[S.colorSpace], restrict, nearest: nearestPencil(restrict), matching: S.pencils && restrict ? 'direct' : S.matching, seed: S.seed, frame: L.frame, split: S.split };
+      const common = { W: L.W, H: L.H, colors: S.colors, colorSpace: { rgb: 0, hsl: 1, lab: 2 }[S.colorSpace], restrict, nearest: nearestPencil(restrict), matching: (S.pencils || state.sample) && restrict ? 'direct' : S.matching, seed: S.seed, frame: L.frame, split: S.split };
       let result;
       if (S.shape === 'organic') {
         const pxPerMm = comp.input.width / L.W;
@@ -511,7 +540,7 @@
   function styleOpts(extra) {
     return Object.assign({
       W: state.result.W, H: state.result.H, frame: state.result.frame, numbering: state.numbering,
-      lineColor: S.lineColor, lineWidth: S.lineWidth, labelColor: S.labelColor, minFont: S.minFont, maxFont: Math.max(S.minFont, S.maxFont),
+      lineColor: S.lineColor, lineWidth: S.lineWidth, labelColor: S.labelColor, labelTint: S.labelTint, minFont: S.minFont, maxFont: Math.max(S.minFont, S.maxFont),
       frameColor: '#222222', frameWidth: S.frameWidth, autoContrast: false,
       clip: state.result.kind === 'organic' || (state.result.kind === 'circles' && state.result.edge === 'clip'),
       title: T('app.title'), pencil: S.pencils ? { shade: pencilShade() } : null,
@@ -871,7 +900,7 @@
     return PPN.render.mixSheets(items, {
       title: T('mixs.title'), notes: S.pencils ? [T('mixs.note2'), T('mixs.note1')] : [T('mixs.note1'), T('mixs.note2'), T('mixs.how') + ' ' + how + '.'],
       keys: S.pencils ? [2, 1, 0].map((l) => ({ label: '12' + PEN.LETTERS[l], text: `${T('press.' + l)}: ${T('press.how.' + l)}` })) : null, footer: T('legend.footer'),
-      box: S.pencils ? { title: T('box.title', { n: pencilBox().filter((b) => b.nums.length).length }), items: pencilBox().map((b) => ({ hex: b.p.hex, name: penName(b.p), used: b.nums.length > 0, text: b.nums.length ? T('box.nums', { l: b.nums.join(', ') }) : T('box.none') })) } : null, labelWidth: S.pencils ? 18.5 : 14.5,
+      box: S.pencils ? { title: T('box.title', { n: pencilBox().filter((b) => b.nums.length).length }), items: pencilBox().map((b) => ({ hex: b.p.hex, name: penName(b.p), used: b.nums.length > 0, text: b.nums.length ? T('box.nums', { l: b.nums.join(', ') }) : T('box.none') })) } : null, blue: S.pencils, labelWidth: S.pencils ? 18.5 : 14.5,
       subtitle: T('mixs.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, n: items.length, cov: S.coverage, coats: S.coats, m: S.margin }),
       page: (i, n) => T('mixs.page', { i, n }),
     });
@@ -1151,7 +1180,7 @@
     area.replaceChildren(...mixPages().map((m) => PPN.poster.sheet({ svg: m.svg, w: m.W, h: m.H, mix: true })));
     const guide = U.el('div', { class: 'mix-guide' }, U.el('h2', { text: T('mixg.title') }));
     renderMixGuide(guide, true);
-    area.append(U.el('div', { class: 'mix-print' },
+    area.append(U.el('div', { class: 'mix-print' + (S.pencils ? ' blue' : '') },
       ...(S.pencils ? [] : [U.el('h3', { text: T('mix.bases') }),
       U.el('div', { class: 'print-bases' }, ...res.paints.map((p) => U.el('span', null, swatch(p.hex, true), ' ' + paintName(p) + (Math.abs(strengthOf(p) - 1) > 0.005 ? ` (${T('mix.strength').toLowerCase()} ×${I.num(strengthOf(p), 2)})` : ''))))]),
       guide));
@@ -1253,7 +1282,7 @@
     // web version only: the service worker keeps the app's own files so the installed app opens offline
     if (!U.androidApp() && 'serviceWorker' in navigator && location.protocol === 'https:' && document.querySelector('link[rel="manifest"]')) {
       const hadController = !!navigator.serviceWorker.controller;
-      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) msg(T('inst.updated'), 'ok'); });
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController) return; if (state.bmp) msg(T('inst.updated'), 'ok'); else location.reload(); });
       navigator.serviceWorker.register('sw.js', { scope: './' }).catch((e) => console.warn('service worker', e));
     }
     renderInstallStatus();
@@ -1290,6 +1319,7 @@
   function setLang(l) {
     I.set(l); U.storeSet('ppn.lang', I.lang);
     I.apply(document);
+    renderSamples();
     $('btnLang').textContent = I.lang === 'en' ? 'ES' : 'EN';
     fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); renderAutoSummary();
     document.querySelectorAll('.info').forEach((i) => i.setAttribute('aria-label', T('info.aria')));
@@ -1310,7 +1340,7 @@
       msg(T(state.bmp ? 'crop.needDraw' : 'msg.noImage'), state.bmp ? '' : 'err');
     }
     if (k === 'frame' && PPN.frames.forcesSquare(S.frame)) { S.heightMm = S.widthMm; }
-    if (k === 'colors') state.colorsTouched = true;
+    if (k === 'colors') { state.colorsTouched = true; state.sample = null; }
     if (k === 'sort' && state.result) { renumber(); renderAll(); }
     const kitChanged = k === 'pencils' && state.result;
     if (S.uiMode === 'auto' && AUTO_CHOICES.has(k)) applyAuto();
@@ -1330,6 +1360,9 @@
     fillDynamicSelects(); writeUI(); renderCredits(); renderHelpTable(); initViewport(); renderPicker();
     initTips(); initCompare(); initCrop(); initMix(); initApp();
     setUiMode(U.storeGet('ppn.mode') || 'auto');
+    renderSamples();
+    // the browser may put back old ticks and values when it reopens the page: show what the app really has
+    window.addEventListener('pageshow', () => { writeUI(); setTimeout(writeUI, 60); });
     $('modeAuto').addEventListener('click', () => setUiMode('auto'));
     $('modeAdv').addEventListener('click', () => setUiMode('advanced'));
     $('btnToAdv').addEventListener('click', () => setUiMode('advanced'));

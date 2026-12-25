@@ -368,3 +368,22 @@ td.num { font-variant-numeric: tabular-nums; }
   .sheet.legend-sheet { page: ppnlegend; }
   .sheet.mix-sheet { page: ppnmix; }
 }
+
+/* colouring with pencils: stands out, as it changes the whole design */
+label.pencil-option { margin-top: 12px; padding: 12px; gap: 12px; border: 2px solid var(--accent); border-radius: 12px; background: var(--panel-2); cursor: pointer; }
+label.pencil-option > input { width: 22px; height: 22px; flex: none; }
+.pencil-art { width: 14px; align-self: stretch; flex: none; border-radius: 7px; background: linear-gradient(#d63e72 0 16%, #dc773f 0 33%, #f0e02f 0 50%, #2d7844 0 67%, #4a8fd3 0 84%, #762f8c 0); }
+.pencil-text { flex: 1; }
+.pencil-text b { font-size: 15px; }
+.pencil-text small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; }
+body.pencils label.pencil-option { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
+label.range.locked { opacity: .55; cursor: not-allowed; }
+label.range.locked > * { pointer-events: none; }
+.samples { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.samples p { margin: 0 0 6px; }
+.sample-list { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 6px; }
+.sample-list button { padding: 5px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; line-height: 1.2; }
+.sample-list canvas { width: 100%; border-radius: 5px; display: block; }
+.sample-list small { color: var(--muted); font-size: 11px; }
+.mix-print.blue { --ink: #1f4e9e; --muted: #3d66ad; --line: #9db6dd; --accent: #1f4e9e; color: #1f4e9e; }
+.span2 { grid-column: 1 / -1; }
