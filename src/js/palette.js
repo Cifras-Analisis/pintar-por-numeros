@@ -127,9 +127,10 @@
     const restrict = o.restrict && o.restrict.length ? o.restrict : null;
     const n = colours.length;
     const assign = new Int32Array(n);
+    // o.nearest: the caller's own way of choosing the closest colour (index in restrict), for direct matching
+    const labs = restrict && restrict.map((c) => U.lab(c)), near = o.nearest || ((c) => nearestIndex(c, labs));
     if (restrict && o.matching === 'direct') {
-      const labs = restrict.map((c) => U.lab(c));
-      for (let i = 0; i < n; i++) assign[i] = nearestIndex(colours[i], labs);
+      for (let i = 0; i < n; i++) assign[i] = near(colours[i]);
       return compact(restrict, assign);
     }
     // group nearly identical colours (5 bits per channel) to keep k-means fast
@@ -158,7 +159,6 @@
     const gAssign = new Int32Array(glist.length);
     km.pointsPerCategory.forEach((cat, ci) => { for (const v of cat) gAssign[v.tag] = ci; });
     if (restrict) {
-      const labs = restrict.map((c) => U.lab(c));
       const map = palette.map((c) => nearestIndex(c, labs));
       palette = restrict;
       for (let gi = 0; gi < glist.length; gi++) gAssign[gi] = map[gAssign[gi]];

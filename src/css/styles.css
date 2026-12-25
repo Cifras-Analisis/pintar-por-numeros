@@ -241,6 +241,12 @@ button.ghost { background: transparent; }
 .mix-base .pig { color: var(--muted); font-size: 11.5px; }
 .mix-base .del { padding: 1px 7px; font-size: 13px; }
 body.pencils .paint-only { display: none; }
+.pen-box { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.pen-title { margin: 0 0 8px; }
+.pen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 10px; }
+.pen-chip { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.25; }
+.pen-chip small { display: block; color: var(--muted); font-size: 11.5px; }
+.pen-chip.off { opacity: .45; }
 .mix-base .str-btn { margin-left: auto; padding: 1px 8px; font-size: 12px; flex: none; }
 .mix-base .str-btn.set { border-color: var(--accent); color: var(--accent); font-weight: 650; }
 .str-ratio { margin: 8px 0 4px; }

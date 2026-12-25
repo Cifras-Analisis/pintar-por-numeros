@@ -34,7 +34,7 @@
   }
 
   /** Nearest palette colour per pixel (LAB distance), used when matching = 'direct'. */
-  function directMap(img, out, restrict) {
+  function directMap(img, out, restrict, nearest) {
     const labs = restrict.map((c) => U.lab(c));
     const cache = new Map();
     const d = img.data, o = out.data;
@@ -44,8 +44,8 @@
       let idx = cache.get(key);
       if (idx === undefined) {
         const lab = U.lab([d[p], d[p + 1], d[p + 2]]);
-        let best = Infinity; idx = 0;
-        for (let i = 0; i < labs.length; i++) { const dd = U.labDist2(lab, labs[i]); if (dd < best) { best = dd; idx = i; } }
+        let best = Infinity; idx = nearest ? nearest([d[p], d[p + 1], d[p + 2]]) : 0;
+        if (!nearest) for (let i = 0; i < labs.length; i++) { const dd = U.labDist2(lab, labs[i]); if (dd < best) { best = dd; idx = i; } }
         cache.set(key, idx);
       }
       const c = restrict[idx];
@@ -168,7 +168,7 @@
     progress('kmeans', 0);
     const quant = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) };
     if (o.matching === 'direct' && settings.kMeansColorRestrictions.length) {
-      directMap(input, quant, settings.kMeansColorRestrictions);
+      directMap(input, quant, settings.kMeansColorRestrictions, o.nearest);
     } else {
       await PBN.ColorReducer.applyKMeansClustering(input, quant, null, settings, (km) => {
         U.check(token);

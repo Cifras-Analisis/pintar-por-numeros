@@ -172,8 +172,30 @@
     if (!txt.trim()) return [];
     try { return PPN.palette.parsePalette(txt, 'list.txt'); } catch (e) { if (!silent) throw e; return null; }
   }
-  function restriction() {
-    if (S.paletteMode === 'auto') return null;
+  function restriction(input) {
+    // pencils: the colours of the box this photo needs; a palette chosen by the user is changed for its closest pencils
+    if (S.pencils && state.pencils.some((p) => p.on)) {
+      const P = PEN.prepare(state.pencils);
+      if (S.paletteMode !== 'auto') return [...new Set(chosenPalette().map((c) => PEN.solve(c, P).mix))].map(U.parseHex);
+      const near = nearestPencil(P.map((x) => U.parseHex(x.mix))), w = new Array(P.length).fill(0), seen = new Map();
+      const { data, mask } = input, step = Math.max(1, Math.floor(data.length / 4 / 60000));
+      for (let i = 0; i < data.length / 4; i += step) {
+        if (mask && !mask[i]) continue;
+        const c = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]], key = c.map((v) => v >> 2).join();
+        let k = seen.get(key); if (k === undefined) seen.set(key, k = near(c));
+        w[k]++;
+      }
+      return PEN.choose(P, w, S.colors).map((x) => U.parseHex(x.mix));
+    }
+    return S.paletteMode === 'auto' ? null : chosenPalette();
+  }
+  /** The closest pencil by CIEDE2000, or undefined (the usual Lab distance) with paint. */
+  function nearestPencil(restrict) {
+    if (!S.pencils || !restrict || !state.pencils.some((p) => p.on)) return undefined;
+    const labs = restrict.map(MIX.labRgb);
+    return (c) => { const t = MIX.labRgb(c); let b = 0, bd = Infinity; labs.forEach((l, i) => { const d = MIX.deltaE2000(t, l); if (d < bd) { bd = d; b = i; } }); return b; };
+  }
+  function chosenPalette() {
     let list;
     if (S.paletteMode === 'preset') list = PPN.palette.preset(S.preset2, S.presetCount);
     else if (S.paletteMode === 'custom') list = parseCustom(false);
@@ -429,8 +451,8 @@
       const L = layout();
       const comp = PPN.prep.compose(state.bmp, L, adjust());
       state.composed = comp;
-      const restrict = restriction();
-      const common = { W: L.W, H: L.H, colors: S.colors, colorSpace: { rgb: 0, hsl: 1, lab: 2 }[S.colorSpace], restrict, matching: S.matching, seed: S.seed, frame: L.frame, split: S.split };
+      const restrict = restriction(comp.input);
+      const common = { W: L.W, H: L.H, colors: S.colors, colorSpace: { rgb: 0, hsl: 1, lab: 2 }[S.colorSpace], restrict, nearest: nearestPencil(restrict), matching: S.pencils && restrict ? 'direct' : S.matching, seed: S.seed, frame: L.frame, split: S.split };
       let result;
       if (S.shape === 'organic') {
         const pxPerMm = comp.input.width / L.W;
@@ -445,7 +467,6 @@
       }
       progress('render', 1);
       Object.assign(result, { W: L.W, H: L.H, frame: L.frame, shape: S.shape, edge: S.edge, ms: performance.now() - t0 });
-      if (S.pencils) result = await snapToPencils(result, token);
       state.result = result; state.history = []; state.outdated = false;
       renumber();
       drawCompare();
@@ -458,19 +479,6 @@
     } finally {
       setBusy(false);
       if (state.pendingRegen) { state.pendingRegen = false; setTimeout(() => generate(true), 0); }
-    }
-  }
-  /** Changes every colour of the design for the closest one the pencils can make; equal ones are joined. */
-  async function snapToPencils(result, token) {
-    if (!state.pencils.some((p) => p.on)) return result;
-    const P = PEN.prepare(state.pencils);
-    for (const c of result.colors) { const h = U.parseHex(PEN.solve(c.slice(0, 3), P).mix); c[0] = h[0]; c[1] = h[1]; c[2] = h[2]; }
-    for (;;) {
-      const seen = new Map(); let dup = null;
-      result.colors.forEach((c, i) => { const h = U.hex(c); if (seen.has(h)) dup = dup || [i, seen.get(h)]; else seen.set(h, i); });
-      const m = dup && await result.merge(dup[0], dup[1], () => {}, token);
-      if (!m) return result;
-      result = Object.assign(m, { W: result.W, H: result.H, frame: result.frame, shape: result.shape, edge: result.edge, ms: result.ms });
     }
   }
   function renumber() {
@@ -498,8 +506,28 @@
       lineColor: S.lineColor, lineWidth: S.lineWidth, labelColor: S.labelColor, minFont: S.minFont, maxFont: Math.max(S.minFont, S.maxFont),
       frameColor: '#222222', frameWidth: S.frameWidth, autoContrast: false,
       clip: state.result.kind === 'organic' || (state.result.kind === 'circles' && state.result.edge === 'clip'),
-      title: T('app.title'),
+      title: T('app.title'), pencil: S.pencils ? { shade: pencilShade() } : null,
     }, extra || {});
+  }
+  /** hex of a design colour -> { hex: the pencil's own colour, level, i }, or null for white paper. */
+  function pencilShade() {
+    const map = new Map(PEN.prepare(state.pencils).map((x) => [x.mix, x.layers[0] || null]));
+    return (hex) => { const l = map.get(hex); return l === null ? null : l ? { hex: state.pencils[l.i].hex, level: l.level, i: l.i } : { hex, level: 2, i: -1 }; };
+  }
+  /** The whole box, with the numbers that use each pencil: [{ p, nums }]. */
+  function pencilBox() {
+    const shade = pencilShade(), nums = state.pencils.map(() => []), white = state.pencils.findIndex((p) => p.id === 'blanco');
+    for (const row of rowsNow()) { const q = shade(row.hex); if (!q) nums[white].push(row.number); else if (q.i >= 0) nums[q.i].push(row.number); }
+    return state.pencils.map((p, i) => ({ p, nums: nums[i] }));
+  }
+  /** Under the design: the 24 pencils, the ones in use highlighted. */
+  function renderPencilBox() {
+    const el = $('penBox');
+    el.hidden = !S.pencils || !state.result;
+    if (el.hidden) { el.replaceChildren(); return; }
+    const box = pencilBox();
+    el.replaceChildren(U.el('p', { class: 'pen-title' }, U.el('b', { text: T('box.title', { n: box.filter((b) => b.nums.length).length }) })),
+      U.el('div', { class: 'pen-grid' }, ...box.map((b) => U.el('span', { class: 'pen-chip' + (b.nums.length ? '' : ' off') }, swatch(b.p.hex), U.el('span', null, penName(b.p), U.el('small', { text: b.nums.length ? T('box.nums', { l: b.nums.join(', ') }) : T('box.none') }))))));
   }
   function renderAll() { renderPreview(); renderPalette(); renderStats(); refreshPoster(); refreshPdfInfo(); mixesChanged(); }
   let previewQueued = false;
@@ -564,6 +592,7 @@
   }
   function renderStats() {
     const r = state.result, box = $('stats');
+    renderPencilBox();
     if (!r) { box.replaceChildren(); return; }
     const rows = PPN.render.paletteRows(r, state.numbering, { coverage: S.coverage, coats: S.coats, margin: S.margin });
     const ml = rows.reduce((a, x) => a + x.ml, 0);
@@ -818,7 +847,7 @@
     const mark = (rec) => (MIX.quality(rec.dE) > 1 ? T('mixs.approx') : '');
     const items = S.pencils ? res.out.map(({ row, rec }) => ({
       number: row.number, hex: row.hex, mix: rec.mix, mark: mark(rec), empty: T('pen.blankShort'),
-      paints: rec.layers.map((l, k) => ({ hex: res.paints[l.i].hex, label: T('press.' + l.level), name: penName(res.paints[l.i]), parts: T('pen.layer', { n: k + 1 }) })),
+      paints: rec.layers.map((l) => ({ hex: res.paints[l.i].hex, label: T('press.' + l.level), name: penName(res.paints[l.i]), parts: '' })),
     })) : res.out.map(({ row, rec, plan }) => ({
       number: row.number, hex: row.hex, mix: rec.mix, mark: mark(rec), foot: T('mixs.foot', { v: fmtVol(plan.batchMl) }),
       paints: plan.items.map((it) => ({ hex: res.paints[it.base].hex, label: fmtMl(it.ml, it.step), name: paintName(res.paints[it.base]),
@@ -829,7 +858,8 @@
     const how = S.pencils ? PEN.LEVELS.map((v, l) => `${T('press.' + l)}: ${T('press.how.' + l)}`).join(' · ')
       : MIX.TOOLS.filter((t) => used.has(t.id)).map((t) => T('tool.' + t.id)).join(', ');
     return PPN.render.mixSheets(items, {
-      title: T('mixs.title'), notes: [T('mixs.note1'), T('mixs.note2'), T('mixs.how') + ' ' + how + '.'], footer: T('legend.footer'), labelWidth: S.pencils ? 18.5 : 14.5,
+      title: T('mixs.title'), notes: [T('mixs.note1'), T('mixs.note2'), T('mixs.how') + ' ' + how + '.'], footer: T('legend.footer'),
+      box: S.pencils ? { title: T('box.title', { n: pencilBox().filter((b) => b.nums.length).length }), items: pencilBox().map((b) => ({ hex: b.p.hex, name: penName(b.p), used: b.nums.length > 0, text: b.nums.length ? T('box.nums', { l: b.nums.join(', ') }) : T('box.none') })) } : null, labelWidth: S.pencils ? 18.5 : 14.5,
       subtitle: T('mixs.sub', { w: `${I.num(fmtUnit(r.W), 3)} ${S.unit}`, h: `${I.num(fmtUnit(r.H), 3)} ${S.unit}`, n: items.length, cov: S.coverage, coats: S.coats, m: S.margin }),
       page: (i, n) => T('mixs.page', { i, n }),
     });
@@ -927,8 +957,10 @@
       U.el('span', { class: 'mix-q q' + q, title: 'CIEDE2000', text: T('mix.q' + q) + ' · ΔE ' + I.num(rec.dE, 1) }),
       U.el('span', { class: 'mix-codes', text: `${row.hex} · ${row.codes.cmyk}` }));
     if (rec.layers) {
-      const card = U.el('article', { class: 'mix-card' }, head, U.el('p', { class: 'mix-recipe', text: rec.layers.length ? rec.layers.map((l) => penName(paints[l.i])).join(' → ') : T('pen.blank') }),
-        U.el('ol', { class: 'mix-steps' }, ...rec.layers.map((l) => U.el('li', null, swatch(paints[l.i].hex, true), ' ', U.el('b', { text: penName(paints[l.i]) }), ' · ' + T('press.' + l.level) + ' ', U.el('span', { class: 'tool', text: '· ' + T('press.how.' + l.level) })))));
+      const l = rec.layers[0];
+      const card = U.el('article', { class: 'mix-card' }, head, l
+        ? U.el('p', { class: 'mix-recipe' }, swatch(paints[l.i].hex, true), ' ' + penName(paints[l.i]) + ' · ' + T('press.' + l.level) + ' ', U.el('span', { class: 'tool', text: '· ' + T('press.how.' + l.level) }))
+        : U.el('p', { class: 'mix-recipe', text: T('pen.blank') }));
       if (q === 3) card.append(U.el('p', { class: 'mix-warn', text: T('mix.q3hint') }));
       return card;
     }
@@ -959,7 +991,7 @@
       cb.addEventListener('change', () => { p.on = cb.checked; changed(); });
       const col = U.el('input', { type: 'color', value: p.hex, 'aria-label': penName(p) });
       col.addEventListener('change', () => { if (U.parseHex(col.value)) { p.hex = col.value.toLowerCase(); changed(); } });
-      return U.el('div', { class: 'mix-base' }, cb, col, U.el('span', { text: penName(p) + (i.printed ? '' : ' *') }), i.note ? U.el('span', { class: 'pig', text: T('pn.note.' + i.note) }) : '');
+      return U.el('div', { class: 'mix-base' }, cb, col, U.el('span', { text: penName(p) }), i.note ? U.el('span', { class: 'pig', text: T('pn.note.' + i.note) }) : '');
     }));
     renderMixCount();
   }
@@ -1060,7 +1092,7 @@
   ];
   const PEN_GUIDE = [
     ['peng.matT', 'ul', ['peng.mat1', 'peng.mat2', 'peng.mat3']],
-    ['peng.howT', 'ol', ['peng.how1', 'peng.how2', 'peng.how3', 'peng.how4', 'peng.how5']],
+    ['peng.howT', 'ol', ['peng.how1', 'peng.how2', 'peng.how3', 'peng.how4']],
     ['peng.pressT', 'press'],
     ['peng.tipT', 'ul', ['peng.tip1', 'peng.tip2', 'peng.tip3', 'peng.tip4']],
   ];
@@ -1107,8 +1139,8 @@
     const guide = U.el('div', { class: 'mix-guide' }, U.el('h2', { text: T('mixg.title') }));
     renderMixGuide(guide, true);
     area.append(U.el('div', { class: 'mix-print' },
-      U.el('h3', { text: T('mix.bases') }),
-      U.el('div', { class: 'print-bases' }, ...(S.pencils ? res.paints.filter((p) => p.on).map((p) => U.el('span', null, swatch(p.hex, true), ' ' + penName(p))) : res.paints.map((p) => U.el('span', null, swatch(p.hex, true), ' ' + paintName(p) + (Math.abs(strengthOf(p) - 1) > 0.005 ? ` (${T('mix.strength').toLowerCase()} ×${I.num(strengthOf(p), 2)})` : ''))))),
+      ...(S.pencils ? [] : [U.el('h3', { text: T('mix.bases') }),
+      U.el('div', { class: 'print-bases' }, ...res.paints.map((p) => U.el('span', null, swatch(p.hex, true), ' ' + paintName(p) + (Math.abs(strengthOf(p) - 1) > 0.005 ? ` (${T('mix.strength').toLowerCase()} ×${I.num(strengthOf(p), 2)})` : ''))))]),
       guide));
     PPN.poster.setPageRule(['@page { margin: 10mm; }', '@page ppnmix { size: 210mm 297mm; margin: 0; }']);
     document.body.classList.add('printing-mix');
@@ -1121,7 +1153,7 @@
     if (!(await readyMixes())) return;
     const res = state.mixRes;
     const head = T('mixcsv.header').split(',');
-    if (S.pencils) for (let i = 1; i <= 3; i++) head.push(`${T('mixcsv.paint')} ${i}`, `${T('mixcsv.tool')} ${i}`);
+    if (S.pencils) head.push(T('mixcsv.paint'), T('mixcsv.tool'));
     else for (let i = 1; i <= 4; i++) head.push(`${T('mixcsv.paint')} ${i}`, `ml ${i}`, `${T('mixcsv.tool')} ${i}`);
     const lines = [head.map(U.csvCell).join(',')];
     for (const { row, rec, plan } of res.out) {

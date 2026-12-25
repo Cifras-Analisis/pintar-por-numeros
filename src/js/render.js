@@ -59,19 +59,35 @@
     const layer = (id, label, attrs) => `<g id="${o.forPreview ? pre + '-' : ''}${id}" inkscape:groupmode="layer" inkscape:label="${U.escXml(label)}"${attrs || ''}>\n`;
     if (o.background) parts.push(`<rect x="0" y="0" width="${n(W)}" height="${n(TH)}" fill="${o.background}"/>\n`);
 
+    // ---- coloured pencils: every colour is the pencil's own colour with the paper showing through the strokes.
+    // data-pencil / data-grain tell pdf.js how to draw the same thing
+    const shades = L.fill && o.pencil ? result.colors.map((c) => o.pencil.shade(U.hex(c))) : null;
+    if (shades) {
+      const T = Math.max(W, H) / 5;
+      parts.push('<defs>');
+      for (const l of new Set(shades.filter(Boolean).map((q) => q.level))) parts.push(`<image id="${pre}-grain-${l}" width="${n(T)}" height="${n(T)}" preserveAspectRatio="none" href="${PPN.pencils.grain(l).url}"/>`);
+      shades.forEach((q, ci) => {
+        if (q) parts.push(`<pattern id="${pre}-pencil-${ci}" width="${n(T)}" height="${n(T)}" patternUnits="userSpaceOnUse" patternTransform="rotate(${ci % 2 ? -52 : -30})" data-pencil="${q.hex}" data-grain="${q.level}"><rect width="${n(T)}" height="${n(T)}" fill="${q.hex}"/><use href="#${pre}-grain-${q.level}"/></pattern>`);
+      });
+      parts.push('</defs>\n');
+    }
+    const paintOf = (ci) => (shades && shades[ci] ? `url(#${pre}-pencil-${ci})` : U.hex(result.colors[ci]));
+
     // ---- fills (one path per colour, so every colour can be selected at once in other programs)
     if (L.fill) {
       parts.push(layer('layer-fill', t('layer.fill'), clipAttr));
       if (result.kind === 'circles') {
         const by = result.colors.map(() => []);
-        for (const r of result.regions) by[r.c].push(`<circle cx="${n(r.circle[0])}" cy="${n(r.circle[1])}" r="${n(r.circle[2])}"/>`);
-        by.forEach((list, ci) => { if (list.length) parts.push(`<g fill="${U.hex(result.colors[ci])}" data-color="${o.numbering.num[ci]}">${list.join('')}</g>\n`); });
+        const dot = ([x, y, r]) => `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z`;
+        // with the pencil texture, one path per colour: filling thousands of circles one by one is very slow to print
+        for (const r of result.regions) by[r.c].push(shades ? dot(r.circle) : `<circle cx="${n(r.circle[0])}" cy="${n(r.circle[1])}" r="${n(r.circle[2])}"/>`);
+        by.forEach((list, ci) => { if (list.length) parts.push(`<g fill="${paintOf(ci)}" data-color="${o.numbering.num[ci]}">${shades ? `<path d="${list.join('')}"/>` : list.join('')}</g>\n`); });
       } else {
         const by = result.colors.map(() => []);
         for (const r of result.regions) by[r.c].push(r.d);
         by.forEach((list, ci) => {
           if (!list.length) return;
-          const hx = U.hex(result.colors[ci]);
+          const hx = paintOf(ci);
           parts.push(`<path fill="${hx}" stroke="${hx}" stroke-width="${n(seam)}" stroke-linejoin="round" data-color="${o.numbering.num[ci]}" d="${list.join('')}"/>\n`);
         });
       }
@@ -189,7 +205,7 @@
   /**
    * Recipe pages (A4, as many as needed): two columns, one line per paint, each recipe only as tall as it needs.
    * items: [{ number, hex, mix, foot, mark, empty, paints: [{ hex, label, name, parts }] }] with texts already formatted;
-   * foot: short text under the swatches; mark: under the number; empty: text shown when there is nothing to apply. o: { title, subtitle, notes: [text], footer, labelWidth, page: (i, n) => text }
+   * foot: short text under the swatches; mark: under the number; empty: text shown when there is nothing to apply. o: { title, subtitle, notes: [text], footer, box: { title, items: [{ hex, name, text, used }] }, labelWidth, page: (i, n) => text }
    * When the last page would be left half empty, everything grows a little to use the paper.
    */
   function mixSheets(items, o) {
@@ -223,6 +239,12 @@
     for (let k = 1.12; k > 1.01; k -= 0.03) { const t = arrange(k); if (t.pages.length === plan.pages.length) { plan = t; break; } }
     const { pages, line, height, k } = plan, f = k; // f: growth of the letter
 
+    // the box of pencils goes under the last recipes, or on a page of its own when there is no room
+    const boxH = o.box ? 9 + Math.ceil(o.box.items.length / 4) * 9 : 0;
+    if (boxH) {
+      const last = pages[pages.length - 1], used = Math.max(...last.map((c) => c.reduce((a, it) => a + height(it), 0)));
+      if ((pages.length > 1 ? other : first) + used + 5 + boxH > bottom) pages.push([[], []]);
+    }
     return pages.map((cols, p) => {
       let s = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}" font-family="${FONT}">\n`;
       s += `<rect width="${W}" height="${H}" fill="#ffffff"/>\n`;
@@ -264,6 +286,16 @@
         low = Math.max(low, y);
       });
       if (cols[1].length) s += `<line x1="${n(left + colW + gutter / 2)}" x2="${n(left + colW + gutter / 2)}" y1="${n(top)}" y2="${n(low)}" stroke="#ddd" stroke-width="0.2"/>\n`;
+      if (boxH && p === pages.length - 1) {
+        const y0 = low + 6, w = (right - left) / 4;
+        s += txt(left, y0 + 4, 4.4, o.box.title, BOLD);
+        o.box.items.forEach((b, i) => {
+          const x = left + (i % 4) * w, y = y0 + 8 + Math.floor(i / 4) * 9;
+          s += box(x, y, 6.5, 6.5, b.hex) + txt(x + 8, y + 3, ...fitText(b.name, 3.3, w - 9, b.used).reverse(), b.used ? BOLD : ' fill="#888"');
+          s += txt(x + 8, y + 6.4, ...fitText(b.text, 2.8, w - 9).reverse(), b.used ? GREY : ' fill="#888"');
+        });
+        s += '\n';
+      }
       s += txt(left, H - 6, 2.6, o.footer || '', ' fill="#777"') + '\n</svg>\n';
       return { svg: s, W, H };
     });

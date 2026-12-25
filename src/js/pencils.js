@@ -1,34 +1,51 @@
 /*
- * pencils.js — colouring with a box of 24 coloured pencils (Prismacolor Junior) instead of paint: which pencils to
- * layer, in which order and how hard to press for every colour.
+ * pencils.js — colouring with a box of 24 coloured pencils (Prismacolor Junior) instead of paint: one pencil per
+ * number, the closest one, and how hard to press. Pencils are never layered to mix colours: on paper the strokes of
+ * two pencils stay visible and the result is not reliable.
  * Original code for this project (MIT License, see LICENSE). Not affiliated with or endorsed by Prismacolor; the
  * brand is only named to say which box the list describes.
  *
- * Pencil colours: estimates of each pencil pressed firmly on white paper, from the leads and barrels seen in a shop's
- * product photos (the maker publishes no values). The user can correct each one with a swatch.
- * Model: one layer covers a fraction of the paper that depends on the pressure (Murray–Davies with the Yule–Nielsen
- * correction, n = 2); where it covers, the wax lets part of the layer below show through (product of reflectances) and
- * hides the rest. It is an approximation, so the guide always asks for a test swatch.
+ * Names and colours: the chart printed on the back of the box, measured on a photo and corrected with the white of the
+ * card next to each swatch. Print is not wax, so the user can correct each one with a swatch.
+ * Model: a pencil covers a fraction of the paper that depends on the pressure (Murray–Davies with the Yule–Nielsen
+ * correction, n = 2). It is an approximation, so the guide always asks for a test swatch.
  */
 (function (PPN) {
   'use strict';
   const U = PPN.util, MIX = PPN.mixing;
-  // id, colour on paper, name printed on the pencil (or a descriptive one: read = 0), on, note
+  // id (kept from the first version, so saved projects still open), colour, note; in the order of the box
   const LIST = [
-    ['rosaFuerte', '#d63a7c', 1, 1], ['carmin', '#a02c3c', 0, 1], ['rojo', '#c23430', 1, 1], ['ladrillo', '#8a4534', 1, 1],
-    ['durazno', '#f8bd90', 0, 1], ['naranja', '#f07a38', 1, 1], ['rojoNaranja', '#e8532f', 0, 1], ['amarillo', '#f3bf1e', 0, 1],
-    ['verdeJungla', '#1fae8c', 1, 1], ['verde', '#2a6b40', 1, 1], ['verdeOliva', '#4a5440', 0, 1], ['azul', '#1c7fb0', 0, 1],
-    ['azulOscuro', '#36407f', 0, 1], ['azulMarino', '#2f3550', 0, 1], ['mora', '#5e2f45', 1, 1], ['violeta', '#62428a', 1, 1],
-    ['cafeClaro', '#76573a', 0, 1], ['cafe', '#553c30', 1, 1], ['gris', '#67625f', 0, 1], ['sepia', '#463c34', 0, 1],
-    ['negro', '#322e2c', 1, 1], ['blanco', '#f4f2ea', 0, 0, 'blend'], ['oro', '#a98a5c', 1, 0, 'metal'], ['plata', '#9c9a93', 0, 0, 'metal'],
+    ['rosaFuerte', '#e2447f'], // Rosa fuerte
+    ['carmin', '#df355a'], // Magenta
+    ['rojo', '#b1273c'], // Rojo
+    ['ladrillo', '#732732'], // Rojo ladrillo
+    ['durazno', '#e8956e'], // Durazno
+    ['naranja', '#e4643c'], // Naranja
+    ['rojoNaranja', '#e13346'], // Naranja oscuro
+    ['amarillo', '#f3d331'], // Amarillo
+    ['verdeJungla', '#348a65'], // Verde jungla
+    ['verde', '#2a6443'], // Verde
+    ['verdeOliva', '#373733'], // Verde oliva
+    ['azul', '#298ccf'], // Azul claro
+    ['azulOscuro', '#2d2b4d'], // Azul marino
+    ['azulMarino', '#292631'], // Azul noche
+    ['violeta', '#6c3b71'], // Violeta
+    ['mora', '#6a3952'], // Mora
+    ['cafeClaro', '#985149'], // Ocre
+    ['cafe', '#423439'], // Café
+    ['sepia', '#42343a'], // Café oscuro
+    ['gris', '#4c3a3b'], // Gris cálido
+    ['negro', '#26262f'], // Negro
+    ['blanco', '#f8f8f8', 'paper'], // Blanco
+    ['oro', '#614d43', 'metal'], // Oro
+    ['plata', '#737574', 'metal'], // Plata
   ];
   const IDS = LIST.map((p) => p[0]);
-  /** Fraction of the paper covered at each pressure: very light, light, medium, firm, strong. */
-  const LEVELS = [0.2, 0.4, 0.6, 0.8, 0.97];
-  const HIDE = 0.3, MAX_WAX = 2.2;
+  /** Fraction of the paper covered at each pressure: light, medium, strong. */
+  const LEVELS = [0.3, 0.62, 0.97];
 
-  const defaults = () => LIST.map(([id, hex, , on]) => ({ id, hex, on: !!on }));
-  const info = (id) => { const p = LIST[IDS.indexOf(id)]; return { printed: !!p[2], note: p[4] || '' }; };
+  const defaults = () => LIST.map(([id, hex]) => ({ id, hex, on: true }));
+  const info = (id) => { const p = LIST[IDS.indexOf(id)]; return { note: p[2] || '' }; };
   /** Clean list from a project file (every known pencil, valid colours), or null. */
   function validate(list) {
     if (!Array.isArray(list) || list.length > LIST.length) return null;
@@ -39,59 +56,76 @@
 
   const toLin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   const toSrgb = (v) => 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
-  /** One more layer of a pencil (linear colour p, coverage a) over what is already there. */
-  function layer(under, p, a) {
-    return under.map((r, c) => {
-      const covered = p[c] * (HIDE + (1 - HIDE) * r);
-      return Math.pow((1 - a) * Math.sqrt(r) + a * Math.sqrt(covered), 2);
-    });
-  }
-  const WHITE = [1, 1, 1];
+  const cover = (p, a) => p.map((v) => Math.pow(1 - a + a * Math.sqrt(v), 2));
 
-  /** Everything that does not depend on the colour wanted: single pencils and pairs, light pencil first. */
+  /**
+   * Every colour the box gives without mixing: white (the paper) and each pencil at each pressure. Gold and silver only
+   * pressed hard, as they lose their shine otherwise.
+   */
   function prepare(list) {
-    const pens = [];
-    list.forEach((p, i) => { if (!p.on) return; const lin = U.parseHex(p.hex).map(toLin); pens.push({ i, lin, lum: 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2] }); });
-    pens.sort((a, b) => b.lum - a.lum);
-    const mk = (idx, lev, lin) => ({ idx, lev, lin, lab: MIX.labRgb(lin.map(toSrgb)) });
-    const blank = mk([], [], WHITE), singles = [], pairs = [];
-    pens.forEach((p, k) => LEVELS.forEach((a, l) => singles.push(mk([k], [l], layer(WHITE, p.lin, a)))));
-    for (const s of singles) for (let k = s.idx[0] + 1; k < pens.length; k++) LEVELS.forEach((a, l) => {
-      if (LEVELS[s.lev[0]] + a <= MAX_WAX) pairs.push(mk([s.idx[0], k], [s.lev[0], l], layer(s.lin, pens[k].lin, a)));
-    });
-    return { pens, mk, blank, singles, pairs };
+    const mk = (layers, lin) => { const hex = U.hex(lin.map(toSrgb)); return { layers, mix: hex, lab: MIX.labRgb(U.parseHex(hex)) }; };
+    const all = [mk([], [1, 1, 1])];
+    list.forEach((p, i) => { if (p.on && p.id !== 'blanco') LEVELS.forEach((a, level) => (level < 2 && info(p.id).note === 'metal') || all.push(mk([{ i, level }], cover(U.parseHex(p.hex).map(toLin), a)))); });
+    return all;
   }
-  function build(P, idx, lev) { let r = WHITE; idx.forEach((k, j) => { r = layer(r, P.pens[k].lin, LEVELS[lev[j]]); }); return P.mk(idx, lev, r); }
-
-  /** Best recipe: { layers: [{ i, level }] light to dark, mix: '#hex', dE }. No layers = leave the paper white. */
+  /** The closest one: { layers: [] (leave the paper white) or [{ i, level }], mix: '#hex', dE }. */
   function solve(rgb, P) {
-    const t = MIX.labRgb(rgb), d76 = (x) => (x.lab[0] - t[0]) ** 2 + (x.lab[1] - t[1]) ** 2 + (x.lab[2] - t[2]) ** 2;
-    const top = (list, n) => list.map((x) => [d76(x), x]).sort((a, b) => a[0] - b[0]).slice(0, n).map((q) => q[1]);
-    const best = (list) => { let b = null; for (const x of list) { const dE = MIX.deltaE2000(t, x.lab); if (!b || dE < b.dE) b = { x, dE }; } return b; };
-    const found = [best([P.blank]), P.singles.length && best(top(P.singles, 12)), P.pairs.length && best(top(P.pairs, 40))];
-    if (P.pens.length > 2) {
-      const tri = [], seen = new Set();
-      const add = (idx, lev) => {
-        const key = idx.join() + '/' + lev.join();
-        if (seen.has(key) || lev.reduce((a, l) => a + LEVELS[l], 0) > MAX_WAX) return;
-        seen.add(key); tri.push(build(P, idx, lev));
-      };
-      for (const p of top(P.pairs, 14)) for (let k = 0; k < P.pens.length; k++) {
-        if (p.idx.includes(k)) continue;
-        const idx = p.idx.concat(k).sort((a, b) => a - b), at = idx.indexOf(k);
-        for (let l = 0; l < LEVELS.length; l++) { const lev = p.lev.slice(); lev.splice(at, 0, l); add(idx, lev); }
-      }
-      // small changes of pressure around the best ones
-      for (let r = 0; r < 3; r++) for (const x of top(tri, 6)) for (let j = 0; j < 3; j++) for (const s of [-1, 1]) {
-        const lev = x.lev.slice(); lev[j] += s; if (lev[j] >= 0 && lev[j] < LEVELS.length) add(x.idx, lev);
-      }
-      found.push(best(top(tri, 40)));
-    }
-    // fewer pencils win unless one more is clearly closer
-    const ok = found.filter(Boolean), min = Math.min(...ok.map((f) => f.dE));
-    const f = ok.find((q) => q.dE <= min + 1.2 || q.dE < 1.5);
-    return { layers: f.x.idx.map((k, j) => ({ i: P.pens[k].i, level: f.x.lev[j] })), mix: U.hex(f.x.lin.map(toSrgb)), dE: f.dE };
+    const t = MIX.labRgb(rgb);
+    let best = null;
+    for (const x of P) { const dE = MIX.deltaE2000(t, x.lab); if (!best || dE < best.dE) best = { layers: x.layers, mix: x.mix, dE }; }
+    return best;
   }
 
-  PPN.pencils = { IDS, LEVELS, defaults, info, validate, prepare, solve };
+  /** Keeps at most `max` of the colours: again and again drops the one whose pixels are best served by another. */
+  function choose(P, weights, max) {
+    const dist = P.map((a) => P.map((b) => MIX.deltaE2000(a.lab, b.lab)));
+    let on = P.map((x, i) => i).filter((i) => weights[i] > 0);
+    const w = weights.slice();
+    while (on.length > Math.max(2, max)) {
+      let pick = -1, to = -1, cost = Infinity;
+      for (const i of on) { let n = -1; for (const j of on) if (j !== i && (n < 0 || dist[i][j] < dist[i][n])) n = j; const c = w[i] * dist[i][n]; if (c < cost) { cost = c; pick = i; to = n; } }
+      w[to] += w[pick]; on = on.filter((i) => i !== pick);
+    }
+    return on.map((i) => P[i]);
+  }
+
+  // ------------------------------------------------------------------ pencil strokes
+  const N = 512, grains = [];
+  /**
+   * Texture of a pressure level: how much white paper shows at every point (0–255), a tile that repeats without seams.
+   * Its average is the share of paper left uncovered, so seen from afar the colour is the one calculated.
+   * Returns { size, alpha: Uint8Array, url } (white PNG with that transparency, made here on a canvas).
+   */
+  function grain(level) {
+    if (grains[level]) return grains[level];
+    const rand = U.rng(77 + level), f = new Float32Array(N * N), m = N - 1;
+    for (let s = 0; s < 5200; s++) { // strokes, all more or less in the same direction
+      const x0 = rand() * N, y0 = rand() * N, len = 50 + rand() * 130, half = 1.7 + rand() * 1.3, force = 0.35 + 0.65 * rand(), slope = (rand() - 0.5) * 0.09, bow = (rand() - 0.5) * 7;
+      for (let t = 0; t < len; t++) {
+        const u = t / len, end = Math.min(1, 6 * u, 6 * (1 - u)), yc = y0 + slope * t + bow * 4 * u * (1 - u), xi = Math.floor(x0 + t) & m;
+        for (let d = -4; d <= 4; d++) { const yy = Math.floor(yc) + d, q = (yy - yc) / half; if (q * q < 1) f[(yy & m) * N + xi] += force * end * (1 - q * q); }
+      }
+    }
+    // paper tooth
+    const cell = 4, G = N / cell, g = Float32Array.from({ length: G * G }, () => rand());
+    const at = (i, j) => g[(j % G) * G + (i % G)];
+    const v = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = (x / cell) | 0, j = (y / cell) | 0, a = x / cell - i, b = y / cell - j;
+      const tooth = (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+      v[y * N + x] = Math.min(3.2, f[y * N + x]) / 3.2 + 0.5 * tooth + 0.15 * rand();
+    }
+    const want = Math.max(0.1, 1 - LEVELS[level]), soft = 0.75, most = [0.95, 0.8, 0.38][level]; // most: whitest a gap gets; pressing hard leaves only faint ones
+    const show = (z, t) => { const q = U.clamp((t - z) / soft + 0.5, 0, 1); return most * q * q * (3 - 2 * q); };
+    let lo = -1, hi = 3;
+    for (let k = 0; k < 22; k++) { const t = (lo + hi) / 2; let s = 0; for (let i = 0; i < v.length; i += 13) s += show(v[i], t); if (s / Math.ceil(v.length / 13) < want) lo = t; else hi = t; }
+    const alpha = Uint8Array.from(v, (z) => Math.round(255 * show(z, lo)));
+    const c = document.createElement('canvas'); c.width = c.height = N;
+    const ctx = c.getContext('2d'), im = ctx.createImageData(N, N);
+    for (let i = 0; i < alpha.length; i++) { im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = alpha[i]; }
+    ctx.putImageData(im, 0, 0);
+    return (grains[level] = { size: N, alpha, url: c.toDataURL('image/png') });
+  }
+
+  PPN.pencils = { IDS, LEVELS, defaults, info, validate, prepare, solve, choose, grain };
 })(window.PPN = window.PPN || {});

@@ -2,7 +2,7 @@
  * pdf.js — writes vector PDF files at true size from the app's own SVG (1 SVG unit = 1 mm).
  * Handles what render.js produces: <g> (inherited fill / stroke / font attributes, clip-path), <path> (every SVG path
  * command, arcs converted to Bézier curves), <circle>, <ellipse>, <rect> (with rounded corners), <line>,
- * <polyline>/<polygon> and <text>.
+ * <polyline>/<polygon> and <text>, plus the pencil-stroke patterns (a flat colour under a repeating white grain).
  * No external library and no network: the file is assembled in memory; page contents are compressed with the
  * browser's built-in CompressionStream when available.
  * Original code for this project (MIT License, see LICENSE).
@@ -169,16 +169,23 @@
       out,
       raw: (s) => out.push(s),
       save() { out.push('q'); stack.push(Object.assign({}, gs)); },
+      grains: new Map(),
       restore() { out.push('Q'); gs = stack.pop() || {}; },
       fill(c) { const v = rgbOp(c); set('f', v, `${v} rg`); },
       stroke(s) { const v = rgbOp(s.stroke); set('s', v, `${v} RG`); set('w', s.sw, `${num(s.sw)} w`); set('j', s.join, `${s.join} j`); set('J', s.cap, `${s.cap} J`); },
     };
   }
   const DEFAULT_STYLE = { fill: [0, 0, 0], stroke: null, sw: 1, join: 0, cap: 0, evenodd: false, fontSize: 16, bold: false, anchor: 'start' };
-  function inherit(st, el) {
+  function inherit(st, el, doc) {
     const s = Object.assign({}, st);
     const a = (k) => el.getAttribute(k);
-    const f = color(a('fill')); if (f !== undefined) s.fill = f;
+    const f = color(a('fill')); if (f !== undefined) { s.fill = f; s.grain = null; }
+    const url = /^url\(#([^)]+)\)$/.exec(a('fill') || '');
+    const pat = url && doc.getElementById(url[1]);
+    if (pat && pat.getAttribute('data-pencil')) {
+      s.fill = color(pat.getAttribute('data-pencil'));
+      s.grain = { level: +pat.getAttribute('data-grain'), size: parseFloat(pat.getAttribute('width')), angle: parseFloat((/rotate\(([-\d.]+)\)/.exec(pat.getAttribute('patternTransform')) || [0, 0])[1]) };
+    }
     const k = color(a('stroke')); if (k !== undefined) s.stroke = k;
     if (a('stroke-width') != null && isFinite(parseFloat(a('stroke-width')))) s.sw = parseFloat(a('stroke-width'));
     if (a('stroke-linejoin') in JOIN) s.join = JOIN[a('stroke-linejoin')];
@@ -219,6 +226,11 @@
     if (doStroke) E.stroke(s);
     const op = doFill && doStroke ? (s.evenodd ? 'B*' : 'B') : doFill ? (s.evenodd ? 'f*' : 'f') : 'S';
     E.raw(opsToStr(ops) + ' ' + op);
+    if (doFill && s.grain) {
+      const name = `G${s.grain.level}a${Math.round(s.grain.angle + 360)}`;
+      E.grains.set(name, s.grain);
+      E.save(); E.raw(`/Pattern cs /${name} scn ${opsToStr(ops)} ${s.evenodd ? 'f*' : 'f'}`); E.restore();
+    }
   }
   function clipFor(el, doc) {
     const m = /url\(\s*#([^)\s]+)\s*\)/.exec(el.getAttribute('clip-path') || '');
@@ -244,7 +256,7 @@
     for (const el of parent.children) {
       const tag = el.localName;
       if (SKIP.has(tag) || el.getAttribute('display') === 'none' || el.getAttribute('visibility') === 'hidden') continue;
-      const s = inherit(st, el);
+      const s = inherit(st, el, doc);
       const clip = clipFor(el, doc);
       if (clip) { E.save(); E.raw(opsToStr(clip.ops) + (clip.evenodd ? ' W* n' : ' W n')); }
       if (tag === 'g' || tag === 'a' || tag === 'svg') walk(el, s, E, doc);
@@ -278,7 +290,7 @@
     const E = emitter();
     E.raw(`${num6(k)} 0 0 ${num6(-k)} ${num6(-vx * k)} ${num6(H + vy * k)} cm`);
     walk(root, DEFAULT_STYLE, E, doc);
-    return { w: wpt / unit, h: H, unit, content: E.out.join('\n') };
+    return { w: wpt / unit, h: H, unit, content: E.out.join('\n'), grains: E.grains, base: [k, -vx * k, H + vy * k] };
   }
 
   async function deflate(bytes) {
@@ -312,18 +324,35 @@
     obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     obj(5, `<< /Title ${pdfStr(opts.title || 'Paint by numbers')} /Producer (Pintar por numeros / Paint by numbers) >>`);
+    let next = 6 + 2 * pages.length;
+    const stream = async (id, dict, raw) => {
+      const packed = await deflate(raw), body = packed || raw;
+      offsets[id] = len;
+      add(`${id} 0 obj\n<< ${dict} /Length ${body.length}${packed ? ' /Filter /FlateDecode' : ''} >>\nstream\n`); add(body); add('\nendstream\nendobj\n');
+    };
+    // pencil grain: a white image whose transparency is the paper that shows, repeated as a tiling pattern
+    const images = new Map();
+    for (const p of pages) {
+      p.patterns = [];
+      for (const [name, g] of p.grains) {
+        if (!images.has(g.level)) {
+          const t = PPN.pencils.grain(g.level), mask = next++, img = next++;
+          await stream(mask, `/Type /XObject /Subtype /Image /Width ${t.size} /Height ${t.size} /ColorSpace /DeviceGray /BitsPerComponent 8`, t.alpha);
+          await stream(img, `/Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /SMask ${mask} 0 R`, new Uint8Array([255]));
+          images.set(g.level, img);
+        }
+        const id = next++, [k, tx, ty] = p.base, c = Math.cos((g.angle * Math.PI) / 180), q = Math.sin((g.angle * Math.PI) / 180);
+        await stream(id, `/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 ${num(g.size)} ${num(g.size)}] /XStep ${num(g.size)} /YStep ${num(g.size)} /Matrix [${[k * c, -k * q, -k * q, -k * c, tx, ty].map(num6).join(' ')}] /Resources << /XObject << /I ${images.get(g.level)} 0 R >> >>`,
+          enc.encode(`${num(g.size)} 0 0 ${num(g.size)} 0 0 cm /I Do`));
+        p.patterns.push(`/${name} ${id} 0 R`);
+      }
+    }
     for (let i = 0; i < pages.length; i++) {
       const p = pages[i], [pid, cid] = ids[i];
-      obj(pid, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w)} ${num(p.h)}]${p.unit !== 1 ? ` /UserUnit ${p.unit}` : ''} /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`);
-      const raw = enc.encode(p.content);
-      const packed = await deflate(raw);
-      const body = packed || raw;
-      offsets[cid] = len;
-      add(`${cid} 0 obj\n<< /Length ${body.length}${packed ? ' /Filter /FlateDecode' : ''} >>\nstream\n`);
-      add(body);
-      add('\nendstream\nendobj\n');
+      obj(pid, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${num(p.w)} ${num(p.h)}]${p.unit !== 1 ? ` /UserUnit ${p.unit}` : ''} /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${p.patterns.length ? ` /Pattern << ${p.patterns.join(' ')} >>` : ''} >> /Contents ${cid} 0 R >>`);
+      await stream(cid, '', enc.encode(p.content));
     }
-    const xref = len, size = 6 + 2 * pages.length;
+    const xref = len, size = next;
     let x = `xref\n0 ${size}\n0000000000 65535 f \n`;
     for (let i = 1; i < size; i++) x += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
     add(x);
