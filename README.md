@@ -9,6 +9,7 @@ CorelDRAW, Affinity, LightBurn, Cricut o Silhouette.
 draw over the photo) and 11 piece shapes, exported as true-scale **SVG**. **Runs 100% in your browser, offline: your photo never leaves your device.***
 
 - **Usar en línea / Use online:** https://cifras-analisis.github.io/pintar-por-numeros/
+- **Página de la app / About the app:** https://cifras-analisis.github.io/pintar-por-numeros/acerca/ · [English](https://cifras-analisis.github.io/pintar-por-numeros/acerca/en/)
 - **Usar sin conexión / Use offline:** descarga [`pintar-por-numeros.html`](pintar-por-numeros.html) y ábrelo con doble clic.
   *Download `pintar-por-numeros.html` and double-click it.*
 - **Como app / As an app:** en el ordenador, ábrela en Chrome o Edge y pulsa «📲 Instalar app» (o el icono de instalar de la
